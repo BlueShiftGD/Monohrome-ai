@@ -234,12 +234,9 @@ const CH={lamp:new Ch,scream:new Ch,music:new Ch,final:new Ch};
 const unlock=()=>{if(ac&&ac.state==="suspended")ac.resume()};
 const angD=(a,b)=>mod(a-b+Math.PI,2*Math.PI)-Math.PI;
 const SYN={door_open:"open",door_close:"open",pickup:"open",mark:"open",drawer:"open",trap:"open",glass:"open",click:"open",hide:"step",siren:"boom",lift:"boom"};
-const SIRS=[];   // звучащие сейчас сирены ворот/лифта — гасим, когда стартует финал
-function stopSiren(){while(SIRS.length){const s=SIRS.pop();try{s.stop();s.disconnect()}catch(e){}}}
 function playPan(buf,v,pan){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;g.gain.value=v;s.connect(g);
-  if(ac.createStereoPanner){const pn=ac.createStereoPanner();pn.pan.value=cl(pan||0,-1,1);g.connect(pn);pn.connect(sfxB)}else g.connect(sfxB);s.start();return s}
-function blip(kind,vol,pan){if(!ac||ac.state!=="running"||!(vol>.01))return;if(kind==="trap"&&vol>=1)vib([120,50,120]);else if(kind==="boom"&&vol>.5)vib(140);if(kind==="siren"&&typeof game!=="undefined"&&game&&game.fin&&game.fin.music)return;   // в финале с треком сирены нет
-  const sm=SND["sfx_"+kind];if(sm){const s=playPan(sm,Math.min(1.5,vol),pan);if(kind==="siren"){SIRS.push(s);s.onended=()=>{const i=SIRS.indexOf(s);if(i>=0)SIRS.splice(i,1)}}return}kind=SYN[kind]||kind;const dur=kind==="dash"||kind==="boom"?.4:kind==="open"?.12:.09,n=Math.floor(ac.sampleRate*dur),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
+  if(ac.createStereoPanner){const pn=ac.createStereoPanner();pn.pan.value=cl(pan||0,-1,1);g.connect(pn);pn.connect(sfxB)}else g.connect(sfxB);s.start()}
+function blip(kind,vol,pan){if(!ac||ac.state!=="running"||!(vol>.01))return;if(kind==="trap"&&vol>=1)vib([120,50,120]);else if(kind==="boom"&&vol>.5)vib(140);const sm=SND["sfx_"+kind];if(sm){playPan(sm,Math.min(1.5,vol),pan);return}kind=SYN[kind]||kind;const dur=kind==="dash"||kind==="boom"?.4:kind==="open"?.12:.09,n=Math.floor(ac.sampleRate*dur),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<n;i++){const e=1-i/n;d[i]=(Math.random()*2-1)*e*e}
   const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime;s.buffer=b;
   if(kind==="dash"){f.type="bandpass";f.Q.value=1.2;f.frequency.setValueAtTime(500,t);f.frequency.exponentialRampToValueAtTime(3000,t+dur)}else{f.type="lowpass";f.frequency.value=kind==="open"?2600:kind==="boom"?900:380}
@@ -740,7 +737,7 @@ class Game{
   new_game(){if(this.monsters)this.stopLoops();CH.final.stop();this.fin=null;this.touch.fin=false;this.cs={};if(this.mp)R=mulberry(this.seed||1);const L=this.level=new Level(this.D,this.CD,this.mp);
     const npl=this.mp?cl(NET.players.size+1,1,4):1,A=this.D.ai,gmf=A.spd*(1+.05*(npl-1));this.mps=MP.map(P=>({...P,sp:P.sp*gmf,pat:P.pat*gmf,vt:P.vt*A.vis,vn:P.vn*A.vis,hr:P.hr*A.hear}));const p=this.player={};this.reset_player();
     this.monsters=[0,1,2].map(t=>{const mf=pick([0,0,1]);return new Monster(L.far_cell(L.start,26,mf),mf,t,this.D)});
-    const bo=rnd(this.D.light.at[0],this.D.light.at[1]);R=Math.random;this.maxl=this.D.lives;this.lives=this.maxl;this.bo_n=0;this.mpm=0;this.imm=0;this.spec=null;this.specI=0;this.sniff_t=this.D.sniff?rnd(this.D.sniff[0],this.D.sniff[1]):0;this.push_t=0;this.labels=[];this.keys=0;this.has_code=false;this.killer=0;this.bo_at=bo;this.bo_done=false;this.mode="play";this.t=this.play_time=0;this.msg="";this.msg_t=0;
+    const bo=rnd(this.D.light.at[0],this.D.light.at[1]);R=Math.random;this.maxl=this.D.lives;this.lives=this.maxl;this.stage="maze";this.route=null;this.actT=0;this.actLives=this.lives;console.info("[WN] stage: maze");this.bo_n=0;this.mpm=0;this.imm=0;this.spec=null;this.specI=0;this.sniff_t=this.D.sniff?rnd(this.D.sniff[0],this.D.sniff[1]):0;this.push_t=0;this.labels=[];this.keys=0;this.has_code=false;this.killer=0;this.bo_at=bo;this.bo_done=false;this.mode="play";this.t=this.play_time=0;this.msg="";this.msg_t=0;
     this.ui_stand=null;this.pad="";this.pad_msg="";this.shake=0;this.js_t=0;this.fade=1;this.interact=null;this.light=.9;this.fstate="normal";this.ft=rnd(this.D.light.first[0],this.D.light.first[1]);this.ftick=0;this._tm=null;
     this.inv={};this.slot=0;this.slots=[];this.glows=[];this.det_c=0;this.marks=[];this.markN=0;this.fx=[];this.drops=[];this.did=0;this.dropped=null;this.wires=[];this.wid=0;this.siren=0;this.siren_on=false;this.sirenT=0;this.sirenMine=false;this.gate_open=false;this.parts={gear:0,fuel:0};
     this.lift_on=false;this.lift_ready=false;this.lift_t=0;this.lift_c=0;this.lift_mine=false;this.hold=0;this.hum_t=0;this.wrong=0;this.ca=false;this.cb=false;
@@ -754,7 +751,7 @@ class Game{
   notify(t,d){this.msg=t;this.msg_t=d||3}
   hook(n,...a){if(this.fin)return;const f=this.CD[n];return f?f.call(this.CD,this,...a):undefined}   // вызов хука игровых условий (см. CONDS)
   stopLoops(){CH.lamp.stop();(this.monsters||[]).forEach(m=>{m.ch.a.stop();m.ch.b.stop()})}
-  update_audio(){if(!Object.keys(SND).length)return;const p=this.player,L=this.level,calm=(L.in_safe(p.x,p.y,p.floor)?.45:1)*(p.stim>0?.55:1)*(this.fin?(this.fin.t>=FIN.E?.2:.38):1);   // в финале монстры шумят тише — слышна музыка
+  update_audio(){if(!Object.keys(SND).length)return;const p=this.player,L=this.level,calm=(L.in_safe(p.x,p.y,p.floor)?.45:1)*(p.stim>0?.55:1);
     for(const m of this.monsters){const dx=m.x-p.x,dy=m.y-p.y,d=Math.max(.01,hyp(dx,dy));let muff,lat;
       if(m.floor===p.floor){muff=Math.pow(.28,L.walls_between(p.x,p.y,m.x,m.y,p.floor));lat=(-dx*Math.sin(p.angle)+dy*Math.cos(p.angle))/d}else{muff=.16;lat=0}
       let mon=Math.pow(Math.max(0,1-d/13),1.8)*calm*muff,run;
@@ -773,9 +770,18 @@ class Game{
     if(this.fstate==="normal"){this.light=.92;if(this.ft<=0){this.fstate=R()<Lt.blackP?"blackout":"burst";this.ft=this.fstate==="burst"?rnd(Lt.burst[0],Lt.burst[1]):rnd(Lt.black[0],Lt.black[1])}}
     else if(this.fstate==="burst"){this.ftick-=dt;if(this.ftick<=0){this.ftick=rnd(.03,.1);this.light=pick([.05,.95,.3,.9,.1,.7])}if(this.ft<=0){this.fstate="normal";this.ft=rnd(Lt.gap[0],Lt.gap[1])}}
     else{this.light=.03;if(this.ft<=0){if(this.fstate==="long"){this.fstate="burst";this.ft=rnd(Lt.back[0],Lt.back[1]);this.notify(t("n.light.back"),4);this.sched_bo()}else{this.fstate="normal";this.ft=rnd(Lt.gap[0],Lt.gap[1])}}}}
-  kill(m){if(DBG.f(this,"god")||this.mode==="jumpscare"||this.mode==="spec"||this.mode==="win"||this.imm>0||this.mpm)return;if(this.hook("onPlayerHit",m)===false)return;this.killer=m?m.type:0;this.lives--;this.mode="jumpscare";this.js_t=0;this.ui_stand=null;this.stopLoops();CH.final.stop();
+  kill(m,noJs){if(DBG.f(this,"god")||this.mode==="jumpscare"||this.mode==="spec"||this.mode==="win"||this.imm>0||this.mpm)return;if(this.hook("onPlayerHit",m)===false)return;this.killer=m?m.type:0;this.lives--;
+    if(noJs){this.ui_stand=null;this.stopLoops();CH.final.stop();if(this.lives>0)this.respawn();else if(this.mp)this.die_mp();else{this.mode="over";this.grab(false)}return}
+    this.mode="jumpscare";this.js_t=0;this.ui_stand=null;this.stopLoops();CH.final.stop();
     const sn=SND["scream_"+["","boiled","locust"][this.killer]]||SND.scream;vib([400,80,400]);if(sn)CH.scream.play(sn,0,1,1)}
-  respawn(){if(this.fin){this.fin_init();return}const L=this.level;this.reset_player(true);this.sane=Math.max(this.sane,.6);if(this.mp)this.imm=4;else this.monsters.forEach(m=>{const mf=pick([0,0,1]);m.reposition(L.far_cell(L.start,26,mf),mf)});
+  // ---- акты (DESIGN.md §7). Каркас: пока реально используются только "maze" и "final".
+  setStage(name){this.stage=name;this.actT=0;this.actLives=this.lives;this.stopLoops();CH.scream.stop();
+    this.fade=1;this.interact=null;this.ui_stand=null;this.hold=0;this.msg="";this.msg_t=0;
+    if(name==="maze")showHud(this);else if(name!=="final")hideHud();console.info("[WN] stage:",name)}
+  act_restart(){console.info("[WN] act restart stub:",this.stage);this.new_game()}   // временно полный рестарт; акты 3–4 подключатся в промптах 9–11
+  respawn(){if(this.stage==="lift"&&this.lift_respawn){this.lift_respawn();return}   // лифт: продолжить с текущего этажа (промпт 7)
+    if(this.stage==="bunker"||this.stage==="forest"){this.act_restart();return}
+    if(this.fin||this.stage==="final"){this.fin_init();return}const L=this.level;this.reset_player(true);this.sane=Math.max(this.sane,.6);if(this.mp)this.imm=4;else this.monsters.forEach(m=>{const mf=pick([0,0,1]);m.reposition(L.far_cell(L.start,26,mf),mf)});
     this.mode="play";this.fade=1;this.notify(t("n.respawn"),4)}
   cast(px,py,rdx,rdy){const g=this.level.floors[this.player.floor].grid;let mx=Math.floor(px),my=Math.floor(py);
     const ddx=rdx?Math.abs(1/rdx):1e30,ddy=rdy?Math.abs(1/rdy):1e30;let stx,sdx,sty,sdy,side=0,t;
@@ -872,7 +878,7 @@ class Game{
     if(p.dash_t>0){p.dash_t-=dt;const ds=9*dt,dx=fx*ds,dy=fy*ds;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.moving=true}
     else if(n>0){const sp=(p.sprinting?3.9:2.3)*(p.stim>0?1.2:1)*DBG.spd(this)*dt,dx=vx/n*sp,dy=vy/n*sp;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.bob_t+=dt*(p.sprinting?11:7)}
     p.cam=[p.x,p.y]}
-  update(dt){this.t+=dt;if(this.mode!==this._tm){this.touch.reset();this._tm=this.mode}
+  update(dt){this.t+=dt;this.actT=(this.actT||0)+dt;if(this.mode!==this._tm){this.touch.reset();this._tm=this.mode}
     if(this.msg_t>0)this.msg_t-=dt;this.shake=Math.max(0,this.shake-dt);if(this.mode==="pause"&&!this.mp)return;
     if(this.imm>0)this.imm-=dt;const m=this.mode;
     if(["play","drawers","keypad","spec"].includes(m)||(this.mp&&m==="pause")){this.play_time+=dt;this.fade=Math.max(0,this.fade-dt/1.4);m==="spec"?this.update_spec(dt):this.update_player(dt);this.update_light(dt);this.update_extra(dt);DBG.update(this,dt);
@@ -1099,15 +1105,15 @@ class Game{
       if(!L.solid(x,y,p.floor)&&L.los(p.x,p.y,x,y,p.floor)){this.ghost={x,y,f:p.floor,t:2.2,type:0};return}}}
   wob(){const p=this.player;if(this.fin)return 0;return(this.sane<.5?Math.sin(this.t*1.9)*.035*(1-this.sane*2):0)+(p.stim>0?Math.sin(this.t*23)*.008:0)+(p.pills>0?Math.sin(this.t*3.1)*.03*Math.min(1,p.pills/2):0)}
   // ---- ФИНАЛ (таймлайн и числа — в таблице FIN)
-  fin_begin(){this.stopLoops();CH.scream.stop();this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;stopSiren();
+  fin_begin(){this.stopLoops();CH.scream.stop();this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;
     this.light=.95;this.fstate="normal";this.strobe=0;this.flash_t=0;this.sane=1;this.interact=null;this.ui_stand=null;this.touch.fin=true;
     if(TOUCH){const b=$el("btn-jump");if(b)b.style.display="block"}   // кнопка прыжка на тач-экране
     this.fin_init()}
-  fin_init(){this.level=makeFinalLevel(this.D);this.reset_player();
+  fin_init(){this.setStage("final");this.level=makeFinalLevel(this.D);this.reset_player();
     const music=!!(SND.final&&ac&&ac.state==="running");
     this.monsters=[0,1,2].map(ty=>{const m=new Monster([-99,-99],-1,ty,this.D);m.state=CHASE;m.grace=0;return m});   // floor -1: монстры скрыты, пока не выломана дверь
     this.fin={t:0,t0:music?ac.currentTime:0,music,obs:[],nextX:null,shake:0,broke:false,stag:0,push:0,beat:0,pulseT:0,sirT:0,bumped:null,R:FIN.R};
-    if(music)CH.final.play(SND.final,0,1.6,1.6);
+    if(music)CH.final.play(SND.final,0,1,1);
     this.imm=0;this.fade=1;this.msg="";this.msg_t=0;this.mode="final";this.grab(true)}
   fin_yaw(tm){const a=FIN.A,e=x=>x*x*(3-2*x);   // камера: назад (0:25–0:26), держит, возвращается вперёд к 0:28.6
     if(tm<a)return 0;if(tm<a+1)return Math.PI*e(tm-a);if(tm<a+2.2)return Math.PI;if(tm<a+3.6)return Math.PI*(1-e((tm-a-2.2)/1.4));return 0}
@@ -1116,9 +1122,10 @@ class Game{
   fin_gap(tm){const g=FIN.gap;if(tm<=g[0][0])return g[0][1];
     for(let i=1;i<g.length;i++)if(tm<=g[i][0]){const a=g[i-1],b=g[i];return a[1]+(b[1]-a[1])*(tm-a[0])/(b[0]-a[0])}return g[g.length-1][1]}
   fin_look(){const Z=this.fin,tm=Z.t,sg=(a,b,x)=>cl((x-a)/(b-a),0,1);let red=0;   // g — цвет всего кадра (красный фон), w — цвет стен (красные обои)
-    if(tm<FIN.C)red=1;else if(tm<FIN.D)red=1-sg(FIN.C,FIN.D,tm);else if(tm<FIN.E){const s=Math.sin(tm*6.4);red=.9*(s>0?s*s:0)}else if(tm>=FIN.F)red=sg(FIN.F,FIN.F+1.5,tm);   // 2:23–3:20 — красный кадр, как в начале (без красных обоев)
+    if(tm<FIN.C)red=1;else if(tm<FIN.D)red=1-sg(FIN.C,FIN.D,tm);else if(tm<FIN.E){const s=Math.sin(tm*6.4);red=.9*(s>0?s*s:0)}
     if(tm>=FIN.pulse[0]&&tm<FIN.pulse[1])red=Math.min(1,red+Z.beat*.12);
-    return{g:red>.01?[1+.8*red,1-.7*red,1-.76*red]:null,w:null}}
+    const wl=tm>=FIN.F?sg(FIN.F,FIN.F+1.5,tm):0;
+    return{g:red>.01?[1+.8*red,1-.7*red,1-.76*red]:null,w:wl>.01?[1+1.3*wl,1-.72*wl,1-.78*wl]:null}}
   fin_hit(x,y){const Z=this.fin,p=this.player;if(this.blocked(x,y))return true;   // true — туда нельзя (стена или препятствие); мусорный бак вместо этого сдвигается
     for(const o of Z.obs){if(o.gone)continue;
       if(o.k==="bin"){const d=hyp(x-o.x,y-o.y),rr=o.r+.22;
@@ -1550,17 +1557,16 @@ addEventListener("resize",resize);resize();
 // Доступ: 1) набрать секретную последовательность SECRET (цифры в меню или в игре, пауза между нажатиями ≤ 2 с)
 //         либо открыть игру с ?wndev в адресе;  2) нажать F1.  До этого F1–F8 ведут себя как обычно (ничего не делают/браузер).
 // F1 вкл/выкл режим · F2 ноуклип · F3 миникарта · F4 бессмертие · F5 прыжок+рывок · F6 спидхак · F7 джампхак · F8 телепорт
-//   F9 пропустить лабиринт (сразу финал) · F10 стрелки-подсказки: ключи, код, детали, рубильники, ворота/лифт
 const DBG=(()=>{
   const SECRET=["Digit1","Digit9","Digit8","Digit4","Digit0","Digit6","Digit2","Digit7"],GAP=2000;
   const SPEED_K=2.5,JUMP_VZ=3.2,BASE_VZ=2.2;                  // множитель скорости; стартовая vz прыжка (обычная = 2.2)
   const CELL=5,MW=SZ*CELL,MX=W-30-MW,MY=176;                  // миникарта: правый край, под списком целей HUD
-  const FLAGS=[["noclip","NOCLIP"],["map","MAP"],["god","GOD"],["air","AIR"],["speed","SPD"],["jump","JMP"],["hint","HINT"]];
+  const FLAGS=[["noclip","NOCLIP"],["map","MAP"],["god","GOD"],["air","AIR"],["speed","SPD"],["jump","JMP"]];
   const TILE={0:"#1a1a1a",1:"#8c8c8c",2:"#3d7ac4",3:"#d9902b",4:"#3cb371",5:"#46a0ff",6:"#7d5a22",7:"#4a3a2a",8:"#b84a4a"};
   const MON_COL=["#ff3b3b","#ffa040","#c35cff"];
   let armed=location.search.includes("wndev"),seq=0,seqT=0,mx=-1,my=-1;
 
-  const state=()=>({on:false,noclip:false,map:false,god:false,air:false,speed:false,jump:false,hint:false,pick:false});
+  const state=()=>({on:false,noclip:false,map:false,god:false,air:false,speed:false,jump:false,pick:false});
   const ok=g=>!!g&&!g.mp&&!TOUCH;                                  // единственный «шлюз»: ПК + одиночная
   const f=(g,k)=>ok(g)&&!!g.dbg&&g.dbg.on&&!!g.dbg[k];              // активен ли флаг k
   const cellAt=p=>{const cx=Math.floor((p[0]-MX)/CELL),cy=Math.floor((p[1]-MY)/CELL);return cx>=0&&cy>=0&&cx<SZ&&cy<SZ?[cx,cy]:null};
@@ -1583,27 +1589,6 @@ const DBG=(()=>{
     if(!c)endPick(g,true);
     else if(free(g,c)){tp(g,c);endPick(g,true)}
     else g.notify("DBG: клетка занята",1.2)}
-
-  function skip(g){   // F9: пропустить лабиринт — сразу к финальному забегу
-    if(g.fin||g.mode!=="play"){g.notify("DBG: пропуск доступен только в лабиринте (не на паузе)",2);return}
-    if(g.dbg.pick)endPick(g,false);
-    g.notify("DBG: этап пропущен → финал",2);g.win()}
-
-  const HK={key:["КЛЮЧ","#ffd23c"],code:["КОД","#6cff7a"],codeA:["КОД 1/2","#6cff7a"],codeB:["КОД 2/2","#6cff7a"],gear:["ШЕСТЕРНЯ","#46a0ff"],fuel:["ТОПЛИВО","#ff9a3c"],
-    panel:["РУБИЛЬНИК","#c35cff"],gate:["ВОРОТА","#ffffff"],lift:["ЛИФТ","#ffffff"]};
-  function hints(g){   // F10: стрелки к целям побега на этом этаже; цели на другом этаже ведут к лестнице
-    const L=g.level,p=g.player,fl=p.floor,out=[];
-    const add=(k,x,y,f)=>{if(f===fl)out.push([k,x,y,""]);else out.push([k,L.stairs.x,L.stairs.y,"→ этаж "+(f+1)])};
-    if(!g.noObj){
-      for(let f=0;f<2;f++){for(const n of L.floors[f].stands)n.drawers.forEach((d,i)=>{if(!n.opened[i]&&HK[d[0]])add(d[0],n.x,n.y,f)});
-        if(L.sc===0){const gr=L.floors[f].grid;for(let y=0;y<SZ;y++)for(let x=0;x<SZ;x++)if(gr[y][x]===8&&!L.pon.has(f+":"+x+":"+y))add("panel",x+.5,y+.5,f)}}
-      if(L.sc===1)add("lift",L.lift[0],L.lift[1],0);else add("gate",L.gate_c[0],L.gate_c[1],0)}
-    const cx=W/2,cy=H/2,rx=W*.3,ry=H*.3;
-    out.forEach(([k,x,y,note],i)=>{const dx=x-p.x,dy=y-p.y,d=hyp(dx,dy),rel=Math.atan2(dy,dx)-p.angle,[nm,col]=HK[k],rr=1-(i%3)*.12,
-        px=cx+Math.sin(rel)*rx*rr,py=cy-Math.cos(rel)*ry*rr;
-      ctx.save();ctx.translate(px,py);ctx.rotate(rel);ctx.globalAlpha=.9;ctx.fillStyle=col;ctx.strokeStyle="#000";ctx.lineWidth=3;
-      ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(10,9);ctx.lineTo(0,3);ctx.lineTo(-10,9);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
-      T(nm+" "+Math.round(d)+"м"+(note?" "+note:""),F(13,1),px,py+24,col,1)})}
 
   const bar=d=>{const parts=[["DEV","#ffd23c"],...FLAGS.map(([k,n])=>[n,d[k]?"#6cff7a":"#5c5c5c"])];
     ctx.font=F(14,1);let w=10;parts.forEach(p=>w+=ctx.measureText(p[0]).width+10);
@@ -1644,7 +1629,7 @@ const DBG=(()=>{
         if(d.on){if(d.pick)endPick(g,true);g.dbg=state()}else d.on=true;return true}
       if(!d.on)return false;
       if(d.pick&&c==="Escape"){endPick(g,true);return true}
-      if(!/^F([2-9]|10)$/.test(c))return false;
+      if(!/^F[2-8]$/.test(c))return false;
       e.preventDefault();if(e.repeat)return true;
       switch(c){
         case"F2":d.noclip=!d.noclip;break;
@@ -1653,9 +1638,7 @@ const DBG=(()=>{
         case"F5":d.air=!d.air;break;
         case"F6":d.speed=!d.speed;break;
         case"F7":d.jump=!d.jump;break;
-        case"F8":f8(g);break
-        case"F9":skip(g);break
-        case"F10":d.hint=!d.hint;break}
+        case"F8":f8(g);break}
       return true},
     // клик по канвасу. true — клик потреблён (телепорт по миникарте)
     click(g,p){
@@ -1672,7 +1655,7 @@ const DBG=(()=>{
       if(d.god){g.sane=1;p.trapped=0}                              // рассудок на максимум, капкан снят
       if(d.speed){p.stamina=1;p.exhausted=false}},                 // бесконечная выносливость
     // из Game.draw, после hud()
-    draw(g){if(!ok(g)||!g.dbg.on)return;if(g.dbg.hint&&g.mode==="play"&&!g.fin)hints(g);bar(g.dbg);if(g.dbg.map&&g.mode!=="spec")minimap(g,g.dbg)}
+    draw(g){if(!ok(g)||!g.dbg.on)return;bar(g.dbg);if(g.dbg.map&&g.mode!=="spec")minimap(g,g.dbg)}
   }})();
 
 // ---------------------------------------------------------------- старт и цикл
