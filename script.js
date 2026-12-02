@@ -365,6 +365,14 @@ function makeFinalLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(
     stairs:{x:-60,y:-60},stairs_exit:[[-60,-60,0],[-60,-60,0]],lift:[-99,-99],pon:new Set(),easter:null,code:"0000",sc:0,cells:[],
     floors:[{grid:g,stands:[],lamps,haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[op,[]]});
   return Lf}
+// Кабина лифта: 5×5 в центре сетки (пол x,y=18..22, стены 17 и 23). Дверь — север по центру, щиток — запад по центру (спиной к трещине), трещина — декаль в центре.
+function makeLiftLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(1)),Lf=Object.create(Level.prototype);
+  for(let y=18;y<=22;y++)for(let x=18;x<=22;x++)g[y][x]=0;
+  g[17][20]=3;g[20][17]=8;
+  Object.assign(Lf,{D:D||DIFF.hard,CD:{},mp:false,size:S,gate_floor:0,wedge:new Set(),smokes:[],start:[19.5,20.5],start_angle:0,gate_c:[-99,-99],   // старт west от центра — иначе трещина под ногами не рисуется
+    stairs:{x:-60,y:-60},stairs_exit:[[-60,-60,0],[-60,-60,0]],lift:[-99,-99],pon:new Set(),easter:null,code:"0000",sc:0,cells:[],crack:{x:20.5,y:20.5},
+    floors:[{grid:g,stands:[],lamps:[[19.5,19.5],[21.5,21.5]],haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[[],[]]});
+  return Lf}
 const NOONE={id:null,x:-99,y:-99,floor:-1,hidden:true,torch:false,sprinting:false};
 const SCN=["scn.0","scn.1","scn.2"];
 class Monster{
@@ -531,7 +539,9 @@ const SPR_COT=sprite(160,34,(g,w,h)=>{g.fillStyle="#7e7e7e";g.fillRect(0,0,w,h*.
   g.fillStyle="#a2a2a2";g.fillRect(0,h*.4,w,h*.1);g.fillStyle="#6c6c6c";for(const x of[.06,.9])g.fillRect(w*x,h*.5,w*.04,h*.5)});
 const SPR_BIN=sprite(48,66,(g,w,h)=>{poly(g,[[.12,.14],[.88,.14],[.78,1],[.22,1]],w,h,"#8e8e8e");g.fillStyle="#c0c0c0";g.fillRect(w*.06,h*.05,w*.88,h*.11);
   g.fillStyle="#5a5a5a";for(const x of[.36,.5,.64])g.fillRect(w*x,h*.26,2,h*.62)});
-const DECAL={drop:[.3,.2,SPR_DROP],mark:[.34,.62,SPR_MARK],door:[1,1,SPR_DOOR],glass:[.55,.1,SPR_GLASS],trap:[.5,.14,SPR_TRAP],wire:[.9,.06,SPR_WIRE],chair:[.5,.78,SPR_CHAIR],table:[1.7,.6,SPR_TABLE],cot:[1.7,.32,SPR_COT],cotw:[3,.32,SPR_COT],bin:[.5,.62,SPR_BIN]};   // [ширина, высота, спрайт] в клетках
+const SPR_CRACK=sprite(120,20,(g,w,h)=>{g.lineJoin=g.lineCap="round";const P=[[.14,.2],[.27,.7],[.4,.3],[.52,.8],[.66,.35],[.8,.7],[.92,.4],[1,.55]];
+  for(const[c,lw]of[["#b4b4b4",5],["#141414",2]]){g.strokeStyle=c;g.lineWidth=lw;g.beginPath();g.moveTo(2,h*.5);P.forEach(([x,y])=>g.lineTo(x*w,y*h));g.stroke()}});   // светлая кромка + тёмная сердцевина
+const DECAL={drop:[.3,.2,SPR_DROP],mark:[.34,.62,SPR_MARK],door:[1,1,SPR_DOOR],glass:[.55,.1,SPR_GLASS],trap:[.5,.14,SPR_TRAP],wire:[.9,.06,SPR_WIRE],chair:[.5,.78,SPR_CHAIR],table:[1.7,.6,SPR_TABLE],cot:[1.7,.32,SPR_COT],cotw:[3,.32,SPR_COT],bin:[.5,.62,SPR_BIN],crack:[.9,.06,SPR_CRACK]};   // [ширина, высота, спрайт] в клетках
 // PNG-подмена спрайтов. Файл есть — объект спрайта меняется НА МЕСТЕ (ссылки в DECAL / SPR_MONS / SPR_STAIRS остаются верными),
 // размер на экране (wu/hu) и освещение прежние. Файла нет — остаётся процедурный спрайт, ошибок нет.
 function pngSprite(file,sp,noEyes){const im=new Image();
@@ -551,7 +561,8 @@ function buildJump(t,ok){const jimg=JIMG[t],c=document.createElement("canvas");c
 class TouchUI{
   constructor(){this.sprint=false;this.reset()}
   reset(){this.js=null;this.look=null;this.last=0;this.dx=0;this.home=[190,540];this.base=this.home;this.knob=this.home;this.move=[0,0];this.bf={};this.acts=[]}
-  get B(){const b={e:[[1160,540],74,"E"],f:[[1160,370],52,"F"],use:[[1000,450],46,t("touch.use")],next:[[1160,230],38,">"],say:[[1085,150],32,"!"],sprint:[[1000,600],54,t("touch.sprint")],pause:[[1220,150],34,"II"],mark:[[1000,320],38,t("touch.mark")]};if(this.nomark)delete b.mark;if(this.fin)for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];const S=SET.btnS;for(const n in b)b[n]=[b[n][0],b[n][1]*S,b[n][2]];return b}
+  get B(){const b={e:[[1160,540],74,"E"],f:[[1160,370],52,"F"],use:[[1000,450],46,t("touch.use")],next:[[1160,230],38,">"],say:[[1085,150],32,"!"],sprint:[[1000,600],54,t("touch.sprint")],pause:[[1220,150],34,"II"],mark:[[1000,320],38,t("touch.mark")]};if(this.nomark)delete b.mark;if(this.fin)for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];if(this.lift){for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];   // лифт: свои 4 кнопки, пауза остаётся
+  Object.assign(b,{shoot:[[1170,560],72,tfin("lift.b.shoot","ВЫСТРЕЛ")],jump:[[1010,600],62,tfin("lift.b.jump","ПРЫЖОК")],panel:[[1170,390],60,tfin("lift.b.panel","ЩИТОК")],stop:[[1000,440],68,tfin("lift.b.stop","СТОП-КРАН")]})}const S=SET.btnS;for(const n in b)b[n]=[b[n][0],b[n][1]*S,b[n][2]];return b}
   pop(){const d=this.dx;this.dx=0;return d}
   feed(kind,id,p){const[x,y]=p;
     if(kind==="down"){for(const[n,[c,r]]of Object.entries(this.B))if(hyp(x-c[0],y-c[1])<=r*1.25){this.bf[id]=n;n==="sprint"?(this.sprint=SET.sprintHold?true:!this.sprint):this.acts.push(n);return}
@@ -562,7 +573,7 @@ class TouchUI{
       else if(id===this.look){this.dx+=x-this.last;this.last=x}}
     else{if(id===this.js){this.js=null;this.base=this.knob=this.home;this.move=[0,0]}else if(id===this.look)this.look=null;if(SET.sprintHold&&this.bf[id]==="sprint")this.sprint=false;delete this.bf[id]}}
   draw(eReady){circ(this.base[0],this.base[1],110,"rgba(255,255,255,.12)","rgba(255,255,255,.43)",3);circ(this.knob[0],this.knob[1],46,"rgba(255,255,255,.47)","rgba(255,255,255,.78)",3);
-    const pr=Object.values(this.bf);for(const[n,[c,r,l]]of Object.entries(this.B)){const on=pr.includes(n)||(n==="sprint"&&this.sprint)||(n==="e"&&eReady);
+    const pr=Object.values(this.bf);for(const[n,[c,r,l]]of Object.entries(this.B)){const on=pr.includes(n)||(n==="sprint"&&this.sprint)||((n==="e"||n==="stop")&&eReady);
       ctx.globalAlpha=SET.btnA;circ(c[0],c[1],r,on?"rgba(255,255,255,.37)":"rgba(255,255,255,.125)",on?"rgba(255,255,255,.75)":"rgba(255,255,255,.47)",3);T(l,F(l.length===1?32:22,l.length===1),c[0],c[1],"#f5f5f5",1,SET.btnA)}}
 }
 // (кортеж B[n] = [центр, радиус, подпись])
@@ -731,6 +742,11 @@ const FIN={
   sp:[{a:31,b:66,s0:13,s1:9},{a:137,b:200,s0:9,s1:6.5}],
   bump:.55, pulse:[78,115]           // оглушение от удара, сек · когда звучит пульс
 };
+// ЛИФТ (акт 2, только одиночная). Числа — только здесь.
+const LF={top:10,spd:.04,win:5,fade:1.2,pmax:60,   // верхний этаж · этажей/с · окно стоп-крана, с · затемнение в конце, с · питание = 100% (=60 с хода)
+  drain:1,reload:30,under:[26,34],underShot:30,hand:[40,60],handWin:2.5,hold:1.5,jam:3,back:.5,drop:3,fall:.4,hit:.5,face:.61};
+// drain — питание/с при движении · reload — перезарядка автомата · under — период ударов снизу · underShot — таймер после выстрела · hand — пауза между руками · handWin — окно руки
+// hold — удержание E у щитка · jam — удержание E при заклинивании · back — откат этажа за удар · drop — провал · fall — чёрный экран · hit — красная вспышка · face — полуугол к щитку (35°)
 const tfin=(k,d)=>{let s;try{s=t(k)}catch(e){}return s&&s!==k?s:d};   // текст из lang.js (ключи fin.*), иначе встроенный русский
 // Монолог героя: [с, по, [[ключ, текст], ...]]. Время каждой реплики пропорционально её длине.
 const FSAY=[
@@ -750,7 +766,7 @@ function heartbeat(v){if(!ac||ac.state!=="running")return;if(SND.sfx_pulse){play
     g.gain.setValueAtTime(.0001,s);g.gain.linearRampToValueAtTime(v*(i?.75:1),s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+.24);os.connect(g);g.connect(sfxB);os.start(s);os.stop(s+.26)})}
 class Game{
   constructor(o){o=o||{};this.mp=!!o.mp;this.diff=DIFFS.includes(o.diff)?o.diff:(o.gm==="nightmare"?"nightmare":"normal");this.speedrun=o.speed!=null?!!o.speed:o.gm==="speed";this.D=DIFF[this.diff];this.cond=condOk(o.cond,this.mp);this.CD=CONDS[this.cond];this.noObj=!!this.CD.noObj;this.seed=o.seed;this.touch=new TouchUI;this.touch.nomark=!this.D.marks;this.exit=null;this.dbg=DBG.state();this.new_game()}
-  new_game(){if(this.monsters)this.stopLoops();CH.final.stop();this.fin=null;this.touch.fin=false;this.cs={};if(this.mp)R=mulberry(this.seed||1);const L=this.level=new Level(this.D,this.CD,this.mp);
+  new_game(){if(this.monsters)this.stopLoops();CH.final.stop();this.fin=null;this.touch.fin=false;this.cs={};this.touch.lift=false;this.lift=null;this.winTxt=null;if(this.mp)R=mulberry(this.seed||1);const L=this.level=new Level(this.D,this.CD,this.mp);
     const npl=this.mp?cl(NET.players.size+1,1,4):1,A=this.D.ai,gmf=A.spd*(1+.05*(npl-1));this.mps=MP.map(P=>({...P,sp:P.sp*gmf,pat:P.pat*gmf,vt:P.vt*A.vis,vn:P.vn*A.vis,hr:P.hr*A.hear}));const p=this.player={};this.reset_player();
     this.monsters=[0,1,2].map(t=>{const mf=pick([0,0,1]);return new Monster(L.far_cell(L.start,26,mf),mf,t,this.D)});
     const bo=rnd(this.D.light.at[0],this.D.light.at[1]);R=Math.random;this.maxl=this.D.lives;this.lives=this.maxl;this.stage="maze";this.route=null;this.actT=0;this.actLives=this.lives;console.info("[WN] stage: maze");this.bo_n=0;this.mpm=0;this.imm=0;this.spec=null;this.specI=0;this.sniff_t=this.D.sniff?rnd(this.D.sniff[0],this.D.sniff[1]):0;this.push_t=0;this.labels=[];this.keys=0;this.has_code=false;this.killer=0;this.bo_at=bo;this.bo_done=false;this.mode="play";this.questStage=0;this.noteDoc=null;this.modePrev=null;this.t=this.play_time=0;this.msg="";this.msg_t=0;
@@ -761,11 +777,11 @@ class Game{
     this.pa_cd=0;this.pa_heard=new Set();this.paMsg="";this.paT=0;this.grab(true);this.stopLoops();this.hook("onStart")}
   reset_player(keepTorch){const L=this.level,p=this.player,tor=p.torch;Object.assign(p,{x:L.start[0],y:L.start[1],angle:L.start_angle,stamina:1,exhausted:false,sprinting:false,moving:false,
     hidden:false,hide_tile:null,hide_dir:0,hide_exit:[L.start[0],L.start[1]],look_off:0,cam:[L.start[0],L.start[1]],torch:!!keepTorch&&tor,bob_t:0,hide_cd:0,floor:0,z:0,vz:0,dash_t:0,dash_cd:0,adr:0,stim:0,shadow:0,trapped:0,charge:keepTorch&&p.charge!=null?p.charge:1,pills:0,det:0,mirror:0})}
-  get live(){return this.mode==="play"||this.mode==="final"}   // идёт ли игра (обычная или финал) — для автопаузы
+  get live(){return this.mode==="play"||this.mode==="final"||this.mode==="lift"}   // идёт ли игра (обычная, финал или лифт) — для автопаузы
   get SL(){return this.CD.slots||SLOTS}   // число слотов (CONDS[..].slots), по умолчанию 5
   grab(on){on?lock():unlockMouse()}
   notify(t,d){this.msg=t;this.msg_t=d||3}
-  hook(n,...a){if(this.fin)return;const f=this.CD[n];return f?f.call(this.CD,this,...a):undefined}   // вызов хука игровых условий (см. CONDS)
+  hook(n,...a){if(this.fin||this.stage==="lift")return;const f=this.CD[n];return f?f.call(this.CD,this,...a):undefined}   // вызов хука игровых условий (см. CONDS); в лифте условия не работают
   stopLoops(){CH.lamp.stop();(this.monsters||[]).forEach(m=>{m.ch.a.stop();m.ch.b.stop()})}
   update_audio(){if(!Object.keys(SND).length)return;const p=this.player,L=this.level,calm=(L.in_safe(p.x,p.y,p.floor)?.45:1)*(p.stim>0?.55:1)*(this.fin?(this.fin.t>=FIN.E?.2:.38):1);   // в финале монстры шумят тише — слышна музыка
     for(const m of this.monsters){const dx=m.x-p.x,dy=m.y-p.y,d=Math.max(.01,hyp(dx,dy));let muff,lat;
@@ -908,33 +924,35 @@ class Game{
     if(["play","drawers","keypad","spec","note"].includes(m)||(this.mp&&m==="pause")){this.play_time+=dt;this.fade=Math.max(0,this.fade-dt/1.4);m==="spec"?this.update_spec(dt):this.update_player(dt);this.update_light(dt);this.update_extra(dt);DBG.update(this,dt);
       if(!this.mp)this.monsters.forEach(mo=>mo.update(dt,this));this.update_prox();if(m==="play")this.interact=this.find_interact();this.update_audio()}
     else if(m==="final")this.update_final(dt);
+    else if(m==="lift")this.update_lift(dt);
     else if(m==="jumpscare"){this.js_t+=dt;if(this.js_t>=JT){CH.scream.stop();if(this.lives>0)this.respawn();else if(this.mp)this.die_mp();else{this.mode="over";this.grab(false)}}}
     if(m!=="over"&&m!=="win"){this.hook("onUpdate",dt);if((m==="play"||m==="drawers"||m==="keypad"||(this.mp&&m==="pause"))&&this.hook("checkWin"))this.win()}
     if(this.speedrun)this.tick_timer();if(this.mp)this.mp_update(dt)}
   tick_timer(){const e=document.getElementById("wn-timer");if(e){const t=this.play_time;e.textContent=String(Math.floor(t/60)).padStart(2,"0")+":"+(t%60).toFixed(1).padStart(4,"0")}}
-  pause(on){if(on){this.mode="pause";this.grab(false);if(ac&&!this.mp)ac.suspend()}else{this.mode=this.fin?"final":"play";this.grab(true);if(ac)ac.resume()}}
+  pause(on){if(on){this.mode="pause";this.grab(false);if(ac&&!this.mp)ac.suspend()}else{this.mode=this.fin?"final":this.stage==="lift"?"lift":"play";this.grab(true);if(ac)ac.resume()}}
   act(a){if(a==="resume")this.pause(false);else if(a==="restart")this.new_game();else if(a==="menu")this.exit="menu"}
   key(e){const c=e.code,m=this.mode;if(c==="F11"){fs();return}
     if(m==="play"||m==="final"){if(c==="Space")this.jump();else if(c==="ShiftLeft"||c==="ShiftRight")this.dash();if(c==="KeyE")this.do_interact();else if(c==="KeyF")this.toggle_torch();else if(c==="KeyG")this.use("cracker");else if(c==="KeyQ")this.use_sel();else if(c==="KeyZ")this.cycle();else if(c==="KeyM")this.mark();else if(/^Digit[1-5]$/.test(c))this.selSlot(+c.slice(-1)-1);else if(/^Numpad[1-4]$/.test(c))this.say(+c.slice(-1)-1);else if(c==="Escape")this.pause(true)}
     else if(m==="pause"){if(c==="Escape")this.pause(false);else if(c==="KeyQ")this.exit="menu"}
     else if(m==="drawers"){if(c==="Escape"||c==="KeyE")this.close();else if(/^(Digit|Numpad)1$|ArrowUp/.test(c))this.open(0);else if(/^(Digit|Numpad)2$|ArrowDown/.test(c))this.open(1)}
+    else if(m==="lift"){if(c==="Escape")this.pause(true);else if(c==="KeyE")this.lift_e();else if(c==="Space")this.lift_jump()}
     else if(m==="note"){if(c==="KeyE"||c==="Escape")this.closeNote()}
     else if(m==="keypad"){if(c==="Escape")this.close();else if(c==="Backspace")this.kp("<");else if(c==="Enter"||c==="NumpadEnter"){if(this.pad.length===4)this.submit()}else if(/^\d$/.test(e.key))this.kp(e.key)}
     else if(m==="spec"){if(c==="Escape")this.exit="menu";else if(c==="KeyE"||c==="Space"||c==="ArrowRight")this.specI++;else if(c==="ArrowLeft")this.specI--}
     else if(m==="over"){if(c==="Enter")this.new_game();else if(c==="Escape")this.exit="menu"}
     else if(m==="win"&&(c==="Enter"||c==="Escape"))this.exit="menu"}
   tap(p){const m=this.mode;
-    if(m==="play"||m==="final")lock();
+    if(m==="play"||m==="final"||m==="lift")lock();
     else if(m==="spec"){if(!this.spec){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}else this.specI++}
     else if(m==="pause"||m==="over"||m==="win"){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}
     else if(m==="drawers"){const r=this.dr();let hit=false;for(let i=0;i<2;i++)if(inR(r[i],p)){this.open(i);hit=true}
       if(!hit&&(inR(this.closeR(),p)||!inR(this.panel(),p)))this.close()}
     else if(m==="note")this.closeNote();
     else if(m==="keypad"){for(const[l,r]of this.padKeys()[1])if(inR(r,p)){this.kp(l);break}}}
-  touchEv(kind,id,p){if(this.mode!=="play"&&this.mode!=="final")return;
-    if(kind==="down")for(let i=0;i<this.SL;i++)if(this.slots[i]&&inR(this.slotRect(i),p)){if(this.slot===i)this.use_sel();else this.slot=i;return}
+  touchEv(kind,id,p){if(this.mode!=="play"&&this.mode!=="final"&&this.mode!=="lift")return;
+    if(kind==="down"&&this.mode!=="lift")for(let i=0;i<this.SL;i++)if(this.slots[i]&&inR(this.slotRect(i),p)){if(this.slot===i)this.use_sel();else this.slot=i;return}
     this.touch.feed(kind,id,p);for(const a of this.touch.acts.splice(0)){
-    if(a==="e")this.do_interact();else if(a==="f")this.toggle_torch();else if(a==="use")this.use_sel();else if(a==="next")this.cycle();else if(a==="say")this.say(this.sayI=((this.sayI|0)+1)%4);else if(a==="mark")this.mark();else if(a==="pause")this.pause(true)}}
+    if(a==="e"){if(this.mode==="lift")this.lift_e();else this.do_interact()}else if(a==="shoot")this.lift_shoot();else if(a==="jump")this.lift_jump();else if(a==="stop")this.lift_stop();else if(a==="panel"&&!this.lift_facing())this.notify(tfin("lift.n.face","ПОВЕРНИСЬ К ЩИТКУ"),2);else if(a==="f")this.toggle_torch();else if(a==="use")this.use_sel();else if(a==="next")this.cycle();else if(a==="say")this.say(this.sayI=((this.sayI|0)+1)%4);else if(a==="mark")this.mark();else if(a==="pause")this.pause(true)}}
   // ---- мультиплеер
   mark(){const p=this.player;if(!this.D.marks||this.mode!=="play"||p.hidden||p.trapped>0)return;
     const near=this.marks.findIndex(m=>m.f===p.floor&&hyp(m.x-p.x,m.y-p.y)<1.2);
@@ -1086,7 +1104,7 @@ class Game{
     if(this.lift_ready){this.win();return}
     if(this.lift_on){this.notify(t("n.lift.run",{s:Math.ceil(this.lift_t)}),2);return}
     const g=this.parts.gear,fu=this.parts.fuel;if(g<2||fu<1){this.notify(t("n.lift.need",{g:g,f:fu}),4);return}
-    this.start_lift(true)}
+    if(this.mp)this.start_lift(true);else this.lift_begin()}   // MP остаётся как был
   say(i){if(!this.mp||this.mode!=="play"||this.say_t>0||!NET.inGame||i<0||i>3)return;this.say_t=2;NET.event({type:"say",i});this.notify(t("say.me",{ph:ph(i)}),2)}
   director(){if(R()<this.D.dir.raidP||this.CD.noShort)this.start_raid();
     else{this.strobe=this.D.dir.shortLen;this.notify(t("n.short"),3);if(this.mp)NET.event({type:"short"})}}
@@ -1226,6 +1244,65 @@ class Game{
     const s=finSub(tm);if(s){const tx=tfin(s.k,s.d);
       if(s.big)T(tx,F(72,1),W/2,H-150,"#f5f5f5",1,s.al);
       else wrapT(tx,F(28),W-340,2).forEach((ln,i,a)=>T(ln,F(28),W/2,H-120-(a.length-1-i)*34,"#e6e6e6",1,s.al))}}
+  // ---- ЛИФТ (акт 2). Параметры — в LF. Угрозы: трещины, рука, автомат, питание, стоп-кран.
+  lift_begin(){if(this.mp)return;this.route="lift";this.level=makeLiftLevel(this.D);this.reset_player();this.monsters=[];
+    this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;this.lift_ready=false;   // хвосты лабиринта
+    this.light=.9;this.fstate="normal";this.strobe=0;this.flash_t=0;this.sane=1;this.touch.lift=true;this.winTxt=null;
+    this.setStage("lift");this.mode="lift";this.lift={floor:0,cracks:0,reload:0,power:LF.pmax,hand:0,handIn:rnd(LF.hand[0],LF.hand[1]),under:rnd(LF.under[0],LF.under[1]),jam:false,t:0,win:null,end:null,hold:0,jh:0,fall:0,hit:0}}   // reload — сек до готовности; handIn — до следующей руки; under — до удара снизу; win — окно стоп-крана; end — затемнение; hold/jh — удержание; fall — чёрный экран; hit — вспышка
+  lift_facing(){return Math.abs(angD(this.player.angle,Math.PI))<LF.face}   // лицом к западной стене (щиток), ±35°
+  lift_e(){const S=this.lift;if(this.mode!=="lift"||!S||S.end!=null)return;
+    if(S.floor>=LF.top)this.lift_stop();
+    else if(!(S.power<LF.pmax&&this.lift_facing()))this.lift_shoot()}
+  lift_shoot(){const S=this.lift;if(this.mode!=="lift"||!S||S.end!=null||S.fall>0||S.floor>=LF.top)return;
+    if(S.reload>0){this.notify(tfin("lift.n.reload","ПЕРЕЗАРЯДКА")+" "+Math.ceil(S.reload),1.5);blip("click",.4,0);return}
+    S.reload=LF.reload;S.under=LF.underShot;blip("dash",1,0);blip("boom",.5,0);
+    if(S.hand>0){S.hand=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);this.notify(tfin("lift.n.shot.hand","РУКА ОТБРОШЕНА"),2.5)}else this.notify(tfin("lift.n.shot","ВЫСТРЕЛ"),1.5)}
+  lift_jump(){const S=this.lift,p=this.player;if(this.mode!=="lift"||!S||S.end!=null||S.fall>0||p.z>0)return;p.vz=2.2;p.z=.001;
+    if(S.hand>0&&S.floor<LF.top){S.hand=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);this.lift_crack(false)}}
+  lift_crack(strike){const S=this.lift;S.cracks++;S.hit=LF.hit;
+    if(strike){S.floor=Math.max(0,S.floor-LF.back);blip("boom",.9,0);this.notify(tfin("lift.n.hit","УДАР СНИЗУ"),2)}else blip("step",1,0);
+    if(S.cracks>=3)this.lift_fall()}
+  lift_fall(){const S=this.lift;S.cracks=0;S.floor=Math.max(0,S.floor-LF.drop);S.hand=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);S.under=rnd(LF.under[0],LF.under[1]);S.hold=0;S.hit=0;S.fall=LF.fall;
+    blip("boom",1,0);this.notify(tfin("lift.n.fall","ПОЛ ПРОВАЛИЛСЯ"),3);this.kill(null,true)}   // без скримера
+  update_lift(dt){const p=this.player,S=this.lift,tc=TOUCH?this.touch:null,bf=tc?Object.values(tc.bf):[],hE=keys.has("KeyE");
+    let turn=mouseTurn(dt)*.0024*SET.sens+((keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0))*2*dt;mouseDX=0;if(tc)turn+=tc.pop()*.005*SET.sens;
+    p.angle+=turn;p.moving=p.sprinting=false;p.cam=[p.x,p.y];S.t+=dt;
+    if(p.z>0||p.vz>0){p.vz-=7*dt;p.z+=p.vz*dt;if(p.z<=0){p.z=0;p.vz=0}}
+    if(S.end!=null){S.end+=dt;this.fade=Math.min(1,S.end/LF.fade);if(S.end>=LF.fade+.4)this.lift_finish();return}
+    const r0=S.reload;S.reload=Math.max(0,S.reload-dt);if(r0>0&&S.reload<=0)blip("click",.5,0);S.hit=Math.max(0,S.hit-dt);
+    if(S.fall>0){S.fall-=dt;this.fade=1;return}
+    this.fade=Math.max(0,this.fade-dt/1.4);
+    if(S.floor>=LF.top){S.hand=0;S.hold=0;
+      if(S.jam){S.jh=(hE||bf.includes("stop"))?S.jh+dt:Math.max(0,S.jh-dt*2);if(S.jh>=LF.jam){S.jh=0;S.end=0}}
+      else{if(S.win==null)S.win=LF.win;S.win-=dt;if(S.win<=0){S.win=null;S.jam=true;S.jh=0;this.notify(tfin("lift.n.jam","ПРОМАХ. ДВЕРИ ЗАКЛИНИЛО"),4);this.kill(null,true)}}
+      return}
+    if(S.power>0){S.floor=Math.min(LF.top,S.floor+dt*LF.spd);S.power=Math.max(0,S.power-dt*LF.drain)}
+    const hp=S.power<LF.pmax&&this.lift_facing()&&(hE||bf.includes("panel"));
+    if(hp){S.hold+=dt;if(S.hold>=LF.hold){S.hold=0;S.power=LF.pmax;blip("open",1,0);this.notify(tfin("lift.n.power","ПИТАНИЕ ВОССТАНОВЛЕНО"),3)}}else S.hold=Math.max(0,S.hold-dt*2);
+    S.under-=dt;if(S.under<=0){S.under=rnd(LF.under[0],LF.under[1]);if(S.cracks<3){this.lift_crack(true);if(this.mode!=="lift"||S.fall>0)return}}
+    if(S.hand>0){S.hand-=dt;if(S.hand<=0){S.hand=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);this.notify(tfin("lift.n.grab","РУКА СХВАТИЛА"),3);this.kill(null,true)}}
+    else{S.handIn-=dt;if(S.handIn<=0){S.hand=LF.handWin;blip("step",1,0)}}}
+  lift_stop(){const S=this.lift;if(this.mode!=="lift"||!S||S.floor<LF.top||S.jam||S.end!=null||S.win==null)return;S.end=0;S.win=null}
+  lift_finish(){this.winTxt=tfin("lift.end","СЕКТОР −3. ПРОДОЛЖЕНИЕ СЛЕДУЕТ");this.win_end()}
+  lift_respawn(){const S=this.lift;S.win=null;S.end=null;S.hand=0;S.hold=0;S.jh=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);S.under=rnd(LF.under[0],LF.under[1]);
+    if(S.floor>=LF.top&&!S.jam)S.win=LF.win;this.mode="lift";this.fade=S.fall>0?1:.8;this.imm=2;this.notify(t("n.respawn"),4)}
+  hud_lift(){const S=this.lift,top=S.floor>=LF.top,bl=top&&Math.floor(this.t*4)%2===0,cx=W/2,pw=cl(S.power/LF.pmax,0,1),
+      bar=(y,v,col)=>{ctx.fillStyle="#1e1e1e";ctx.fillRect(cx-100,y,200,8);ctx.fillStyle=col;ctx.fillRect(cx-100,y,200*cl(v,0,1),8)};
+    if(S.hit>0){ctx.fillStyle=`rgba(140,0,0,${.45*S.hit/LF.hit})`;ctx.fillRect(0,0,W,H)}
+    for(let i=0;i<this.maxl;i++)heart(40+i*42,38,30,i<this.lives?"#ebebeb":"#373737");
+    T(String(Math.floor(S.floor)),F(120,1),cx,64,top?(bl?"#ff4a38":"#b81f14"):"#f0f0f0",1);
+    T(tfin("lift.cracks","ТРЕЩИНЫ")+" "+S.cracks+"/3",F(26),cx,146,S.cracks>=2?"#ff9a8a":"#e6e6e6",1);
+    T(tfin("lift.ammo","ПАТРОН")+": "+(S.reload>0?tfin("lift.reload","ПЕРЕЗАРЯДКА")+" "+Math.ceil(S.reload):tfin("lift.ready","ГОТОВ")),F(26),cx,178,S.reload>0?"#9a9a9a":"#e6e6e6",1);
+    T(tfin("lift.power","ПИТАНИЕ")+" "+Math.round(pw*100)+"%",F(26),cx,210,S.power<=0?"#ff6a5a":"#e6e6e6",1);
+    bar(226,pw,pw<.25?"#ff6a5a":"#dcdcdc");
+    if(!top&&S.power<=0)T(tfin(TOUCH?"lift.nopow.t":"lift.nopow","ПИТАНИЯ НЕТ — СМОТРИ НА ЩИТОК И ДЕРЖИ ")+(TOUCH?"":"E"),F(24,1),cx,H-240,"#ff9a8a",1);
+    if(S.hold>0)bar(H/2+60,S.hold/LF.hold,"#f0f0f0");
+    if(S.hand>0){T(tfin("lift.hand","РУКА!")+" "+(TOUCH?tfin("lift.hand.t","ВЫСТРЕЛ / ПРЫЖОК"):tfin("lift.hand.k","E — ВЫСТРЕЛ · ПРОБЕЛ — ПРЫЖОК")),F(44,1),cx,H/2-70,Math.floor(this.t*8)%2===0?"#ff4a38":"#ffb0a5",1);bar(H/2-30,S.hand/LF.handWin,"#ff4a38")}
+    if(top&&S.end==null){
+      if(S.jam){T(tfin("lift.jam","ДВЕРИ ЗАКЛИНИЛО — ДЕРЖИ")+(TOUCH?"":" E"),F(40,1),cx,H-150,bl?"#ff4a38":"#ffb0a5",1);bar(H-100,S.jh/LF.jam,"#ffb0a5")}
+      else if(S.win!=null)T(tfin("lift.stop","СТОП-КРАН")+(TOUCH?"":" — E")+"  "+Math.max(0,S.win).toFixed(1),F(40,1),cx,H-150,bl?"#ff4a38":"#ffb0a5",1)}
+    if(this.msg_t>0)T(this.msg,F(22),cx,H-90,"#ebebeb",1,Math.min(1,this.msg_t));
+    if(!TOUCH&&this.mode==="lift"&&!locked)T(t("hud.click"),F(22),cx,H-195,"#a0a0a0",1)}
   // ---- рендер мира
   render_world(){const p=this.player,L=this.level,[cx0,cy0]=p.cam,zf=this.fin,sk=zf?zf.shake:0,cx=cx0+(sk?(Math.random()-.5)*.06*sk:0),cy=cy0+(sk?(Math.random()-.5)*.06*sk:0),ang=p.angle+this.wob(),bob=p.moving&&!p.hidden?Math.trunc(Math.sin(p.bob_t)*2):0,hor=(RH>>1)+bob,bg=BGS[p.torch||zf?1:0];
     const R=zf?zf.R:p.torch?11:7,fd=p.floor?.8:1,dx_=Math.cos(ang),dy_=Math.sin(ang),plx=-dy_*K,ply=dx_*K;zb.fill(99);const pz=p.z||0;this.labels=[];
@@ -1274,6 +1351,7 @@ class Game{
     {const FL=L.floors[p.floor];
       for(const[x,y]of L.doors[p.floor])if(FL.grid[y][x]===6)items.push([(x+.5-cx)*dx_+(y+.5-cy)*dy_,"door",{x:x+.5,y:y+.5}]);
       for(const h of FL.haz)items.push([(h.x-cx)*dx_+(h.y-cy)*dy_,h.t==="b"?"trap":"glass",h]);
+      if(L.crack)items.push([(L.crack.x-cx)*dx_+(L.crack.y-cy)*dy_,"crack",L.crack]);
       for(const w of this.wires)if(w.f===p.floor)items.push([(w.x-cx)*dx_+(w.y-cy)*dy_,"wire",w]);for(const d of this.drops)if(d.f===p.floor)items.push([(d.x-cx)*dx_+(d.y-cy)*dy_,"drop",d]);for(const mk of this.marks)if(mk.f===p.floor)items.push([(mk.x-cx)*dx_+(mk.y-cy)*dy_,"mark",mk]);
       if(zf)for(const o of zf.obs)if(!o.gone)items.push([(o.x-cx)*dx_+(o.y-cy)*dy_,o.k,o]);
       const gh=this.ghost;if(gh&&gh.f===p.floor)items.push([(gh.x-cx)*dx_+(gh.y-cy)*dy_,"ghost",gh])}
@@ -1310,7 +1388,7 @@ class Game{
       const x0=Math.max(0,Math.floor(scx-rad)),x1=Math.min(RW-1,Math.ceil(scx+rad)),y0=Math.max(0,Math.floor(sy0-rad)),y1=Math.min(RH-1,Math.ceil(sy0+rad));
       for(let c=x0;c<=x1;c++){if(d-.4>zb[c])continue;for(let y=y0;y<=y1;y++){const q=hyp(c-scx,(y-sy0)*1.2)/rad;if(q>=1)continue;
         buf[y*RW+c]+=((1-q)*(1-q)*150+(q*rad<=core?150:0))*fa}}}
-    const gi=ri(0,7),g1=GRAIN[gi],m0=this.monsters[0],near=m0.floor===p.floor?hyp(m0.x-p.x,m0.y-p.y):99;for(let i=0;i<buf.length;i++)buf[i]+=g1[i]*SET.grain;
+    const gi=ri(0,7),g1=GRAIN[gi],m0=this.monsters[0],near=m0&&m0.floor===p.floor?hyp(m0.x-p.x,m0.y-p.y):99;for(let i=0;i<buf.length;i++)buf[i]+=g1[i]*SET.grain;
     if(near<7||this.sane<.4){const g2=GRAIN[(gi+3)%8];for(let i=0;i<buf.length;i++)buf[i]+=g2[i]*SET.grain}
     const gdr=lk&&lk.g;   // цвет всего кадра (финал: красный фон)
     if(cc||gdr){const k0=gdr?gdr[0]:1,k1=gdr?gdr[1]:1,k2=gdr?gdr[2]:1;for(let i=0;i<buf.length;i++){const v=LUT[buf[i]],r=v*(cc?chR[i]:1)*k0,g=v*(cc?chG[i]:1)*k1,b=v*(cc?chB[i]:1)*k2;u32[i]=0xFF000000|((b>255?255:b)<<16)|((g>255?255:g)<<8)|(r>255?255:r)}}
@@ -1372,7 +1450,7 @@ class Game{
     if(m==="spec"&&!this.spec){ctx.fillStyle="#000";ctx.fillRect(0,0,W,H);T(t("spec.none"),F(72,1),W/2,H/2-100,"#fff",1);this.btns().forEach(([l,,r])=>this.btn(l,r));return}
     if(m==="over"||m==="win"){ctx.fillStyle="#000";ctx.fillRect(0,0,W,H);
       if(m==="over"){T(t("over.title"),F(120,1),W/2,H/2-100,"#fff",1);if(!TOUCH){T(t("over.restart"),F(32,1),W/2,H/2+40,"#bebebe",1);T(t("over.menu"),F(32,1),W/2,H/2+88,"#bebebe",1)}}
-      else{const mi=Math.floor(this.play_time/60),s=Math.floor(this.play_time%60);T(t(this.CD.winKey||"win.title"),F(120,1),W/2,H/2-100,"#f0f0f0",1);
+      else{const mi=Math.floor(this.play_time/60),s=Math.floor(this.play_time%60);T(this.winTxt||t(this.CD.winKey||"win.title"),F(this.winTxt?54:120,1),W/2,H/2-100,"#f0f0f0",1);
         T(t("win.time",{t:String(mi).padStart(2,"0")+":"+String(s).padStart(2,"0")}),F(32,1),W/2,H/2+40,"#bebebe",1);T(t("win.lives",{n:this.lives}),F(32,1),W/2,H/2+88,"#bebebe",1);
         if(!TOUCH)T(t("win.menu"),F(32,1),W/2,H/2+136,"#bebebe",1)}
       this.btns().forEach(([l,,r])=>this.btn(l,r));return}
@@ -1380,7 +1458,7 @@ class Game{
     if(this.flash_t>0){ctx.fillStyle=`rgba(255,255,255,${Math.min(1,this.flash_t*3)})`;ctx.fillRect(0,0,W,H)}
     if(this.siren_on||this.lift_on||(this.fin&&m==="final"&&!this.fin.music)){ctx.fillStyle=`rgba(200,0,0,${.1+.12*Math.max(0,Math.sin(this.t*7))})`;ctx.fillRect(0,0,W,H)}
     if(this.fade>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,this.fade)})`;ctx.fillRect(0,0,W,H)}
-    m==="final"?this.hud_final():this.hud();this.hook("onDraw");DBG.draw(this);if(TOUCH&&(m==="play"||m==="final"))this.touch.draw(!!this.interact);
+    m==="final"?this.hud_final():this.stage==="lift"?this.hud_lift():this.hud();this.hook("onDraw");DBG.draw(this);if(TOUCH&&(m==="play"||m==="final"||m==="lift"))this.touch.draw(!!this.interact||(m==="lift"&&this.lift.floor>=LF.top));
     if(m==="drawers")this.draw_drawers();else if(m==="keypad")this.draw_keypad();else if(m==="note")this.drawNote();
     else if(m==="pause"){ctx.fillStyle="rgba(0,0,0,.78)";ctx.fillRect(0,0,W,H);T(t("pause.title"),F(120,1),W/2,H/2-70,0,1);
       if(!TOUCH)T(t("pause.hint"),F(32,1),W/2,H/2+50,"#bebebe",1);this.btns().forEach(([l,,r])=>this.btn(l,r))}}
@@ -1650,7 +1728,7 @@ addEventListener("keyup",e=>keys.delete(tr(e.code)));addEventListener("blur",()=
 addEventListener("contextmenu",e=>e.preventDefault());
 document.addEventListener("touchmove",e=>{if(e.target.closest&&e.target.closest("#set"))return;e.preventDefault()},{passive:false});
 document.addEventListener("mousemove",e=>{if(document.pointerLockElement===cv)mouseDX+=e.movementX});
-document.addEventListener("pointerlockchange",()=>{const was=locked;locked=document.pointerLockElement===cv;if(was&&!locked&&scene==="game"&&game.live&&!DBG.picking(game))game.pause(true)});
+document.addEventListener("pointerlockchange",()=>{const was=locked;locked=document.pointerLockElement===cv;if(was&&!locked&&scene==="game"&&game.live&&!DBG.picking(game)&&!DBG.selecting(game))game.pause(true)});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&scene==="game"&&game.live)game.pause(true)});
 cv.addEventListener("pointerdown",e=>{if(window.UIOPEN)return;unlock();e.preventDefault();
   if(e.pointerType==="touch"){TOUCH=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}}else if(e.button!==0)return;
@@ -1662,7 +1740,7 @@ cv.addEventListener("pointerdown",e=>{if(window.UIOPEN)return;unlock();e.prevent
   else if(scene==="diff")diffClick(p);
   else if(scene==="cond")condClick(p);
   else if(scene==="lore"){if(loreT>.8)startGame()}
-  else if(scene==="game"){const wasPlay=game.mode==="play";game.tap(p);if(e.pointerType==="touch"&&wasPlay)game.touchEv("down",e.pointerId,p)}});
+  else if(scene==="game"){const wasPlay=game.mode==="play"||game.mode==="final"||game.mode==="lift";game.tap(p);if(e.pointerType==="touch"&&wasPlay)game.touchEv("down",e.pointerId,p)}});
 cv.addEventListener("pointermove",e=>{const p=posOf(e);
   if(e.pointerType==="touch"){if(scene==="game")game.touchEv("move",e.pointerId,p)}else if(scene==="menu")mrects.forEach((r,i)=>{if(inR(r,p)&&sel!==i){sel=i;blip("click",.3,0)}});else if(scene==="diff")diffHover(p);else if(scene==="cond")condHover(p)});
 const up=e=>{if(e.pointerType==="touch"&&scene==="game")game.touchEv("up",e.pointerId,posOf(e))};
@@ -1679,17 +1757,17 @@ addEventListener("resize",resize);resize();
 // Доступ: 1) набрать секретную последовательность SECRET (цифры в меню или в игре, пауза между нажатиями ≤ 2 с)
 //         либо открыть игру с ?wndev в адресе;  2) нажать F1.  До этого F1–F8 ведут себя как обычно (ничего не делают/браузер).
 // F1 вкл/выкл режим · F2 ноуклип · F3 миникарта · F4 бессмертие · F5 прыжок+рывок · F6 спидхак · F7 джампхак · F8 телепорт
-//   F9 пропустить лабиринт (сразу финал) · F10 стрелки-подсказки: ключи, код, детали, рубильники, ворота/лифт
+//   F9 выбор акта (лабиринт / лифт / финал) · F10 стрелки-подсказки: ключи, код, детали, рубильники, ворота/лифт
 const DBG=(()=>{
   const SECRET=["Digit1","Digit9","Digit8","Digit4","Digit0","Digit6","Digit2","Digit7"],GAP=2000;
   const SPEED_K=2.5,JUMP_VZ=3.2,BASE_VZ=2.2;                  // множитель скорости; стартовая vz прыжка (обычная = 2.2)
   const CELL=5,MW=SZ*CELL,MX=W-30-MW,MY=176;                  // миникарта: правый край, под списком целей HUD
-  const FLAGS=[["noclip","NOCLIP"],["map","MAP"],["god","GOD"],["air","AIR"],["speed","SPD"],["jump","JMP"],["hint","HINT"]];
+  const FLAGS=[["noclip","NOCLIP"],["map","MAP"],["god","GOD"],["air","AIR"],["speed","SPD"],["jump","JMP"],["hint","HINT"],["sel","ACT"]];
   const TILE={0:"#1a1a1a",1:"#8c8c8c",2:"#3d7ac4",3:"#d9902b",4:"#3cb371",5:"#46a0ff",6:"#7d5a22",7:"#4a3a2a",8:"#b84a4a"};
   const MON_COL=["#ff3b3b","#ffa040","#c35cff"];
   let armed=location.search.includes("wndev"),seq=0,seqT=0,mx=-1,my=-1;
 
-  const state=()=>({on:false,noclip:false,map:false,god:false,air:false,speed:false,jump:false,hint:false,pick:false});
+  const state=()=>({on:false,noclip:false,map:false,god:false,air:false,speed:false,jump:false,hint:false,sel:false,selI:0,pick:false});
   const ok=g=>!!g&&!g.mp&&!TOUCH;                                  // единственный «шлюз»: ПК + одиночная
   const f=(g,k)=>ok(g)&&!!g.dbg&&g.dbg.on&&!!g.dbg[k];              // активен ли флаг k
   const cellAt=p=>{const cx=Math.floor((p[0]-MX)/CELL),cy=Math.floor((p[1]-MY)/CELL);return cx>=0&&cy>=0&&cx<SZ&&cy<SZ?[cx,cy]:null};
@@ -1713,10 +1791,17 @@ const DBG=(()=>{
     else if(free(g,c)){tp(g,c);endPick(g,true)}
     else g.notify("DBG: клетка занята",1.2)}
 
-  function skip(g){   // F9: пропустить лабиринт — сразу к финальному забегу
-    if(g.fin||g.mode!=="play"){g.notify("DBG: пропуск доступен только в лабиринте (не на паузе)",2);return}
-    if(g.dbg.pick)endPick(g,false);
-    g.notify("DBG: этап пропущен → финал",2);g.win()}
+  function actJump(g,i){if(!ok(g))return;const d=g.dbg;d.sel=false;d.pick=false;   // F9: выбор акта, прыжок в выбранный
+    if(i===0){g.new_game();g.notify("DBG: акт 1 — лабиринт",1.5)}
+    else if(i===1){g.fin=null;g.touch.fin=false;CH.final.stop();g.lift_begin();g.grab(true);g.notify("DBG: акт 2 — лифт",1.5)}
+    else if(i===2){g.touch.lift=false;g.fin_begin();g.notify("DBG: финал — коридор",1.5)}
+    else g.notify("DBG: этот акт ещё не готов",2)}
+  function actMenu(g){const d=g.dbg,items=["ЛАБИРИНТ","ЛИФТ","ФИНАЛ","БУНКЕР / ЛЕС"],x=W/2-230,y=H/2-160;
+    ctx.fillStyle="rgba(0,0,0,.86)";ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle="#d2d2d2";ctx.lineWidth=2;ctx.strokeRect(x,y,460,320);
+    T("ВЫБОР АКТА",F(26,1),W/2,y+34,"#f0f0f0",1);
+    items.forEach((s,i)=>{const on=i===d.selI,off=i===3;T((i+1)+"  "+s,F(24,1),W/2,y+86+i*48,on?"#ffd23c":off?"#55504d":"#c8c8c8",1)});
+    T("↑↓ — выбор · 1–4 — прыгнуть · Esc — закрыть",F(16),W/2,y+296,"#8a8a8a",1)}
 
   const HK={key:["КЛЮЧ","#ffd23c"],code:["КОД","#6cff7a"],codeA:["КОД 1/2","#6cff7a"],codeB:["КОД 2/2","#6cff7a"],gear:["ШЕСТЕРНЯ","#46a0ff"],fuel:["ТОПЛИВО","#ff9a3c"],
     panel:["РУБИЛЬНИК","#c35cff"],gate:["ВОРОТА","#ffffff"],lift:["ЛИФТ","#ffffff"]};
@@ -1763,6 +1848,7 @@ const DBG=(()=>{
     vz:g=>f(g,"jump")?JUMP_VZ:BASE_VZ,                            // стартовая вертикальная скорость прыжка
     oob:(x,y)=>x<.3||y<.3||x>SZ-.3||y>SZ-.3,                      // границы карты (в ноуклипе за них не выходим)
     picking:g=>ok(g)&&g.dbg.pick,
+    selecting:g=>ok(g)&&!!g.dbg&&!!g.dbg.sel,
     // вызывается из keydown. true — клавиша потреблена (дальше в игру не идёт)
     key(e,g){
       if(TOUCH||(g&&g.mp))return false;
@@ -1773,6 +1859,12 @@ const DBG=(()=>{
         if(d.on){if(d.pick)endPick(g,true);g.dbg=state()}else d.on=true;return true}
       if(!d.on)return false;
       if(d.pick&&c==="Escape"){endPick(g,true);return true}
+      if(d.sel){if(c==="Escape"||c==="KeyX"){d.sel=false;if(g&&["play","lift","final"].includes(g.mode))lock();return true}
+        if(/^Digit[1-4]$/.test(c)){actJump(g,+c.slice(-1)-1);return true}
+        if(c==="ArrowUp"||c==="KeyW"){d.selI=(d.selI+3)%4;return true}
+        if(c==="ArrowDown"||c==="KeyS"){d.selI=(d.selI+1)%4;return true}
+        if(c==="Enter"||c==="Space"){actJump(g,d.selI);return true}
+        return true}   // меню открыто — остальной ввод не проходит
       if(!/^F([2-9]|10)$/.test(c))return false;
       e.preventDefault();if(e.repeat)return true;
       switch(c){
@@ -1783,12 +1875,14 @@ const DBG=(()=>{
         case"F6":d.speed=!d.speed;break;
         case"F7":d.jump=!d.jump;break;
         case"F8":f8(g);break
-        case"F9":skip(g);break
+        case"F9":d.sel=!d.sel;d.selI=0;if(d.sel){d.hint=false;unlockMouse()}else if(g&&["play","lift","final"].includes(g.mode))lock();break
         case"F10":d.hint=!d.hint;break}
       return true},
     // клик по канвасу. true — клик потреблён (телепорт по миникарте)
     click(g,p){
-      if(!ok(g)||!g.dbg.on||!g.dbg.pick)return false;
+      if(!ok(g)||!g.dbg.on)return false;
+      if(g.dbg.sel){const x=W/2-230,y=H/2-160;for(let i=0;i<4;i++)if(inR(rect(x,y+66+i*48,460,40),p)){actJump(g,i);return true}return true}
+      if(!g.dbg.pick)return false;
       const c=cellAt(p);
       if(!c){g.dbg.pick=false;return false}                        // клик мимо карты — выходим из выбора, дальше обычный tap (вернёт захват мыши)
       if(!free(g,c)){g.notify("DBG: клетка занята",1.2);return true}
@@ -1801,7 +1895,7 @@ const DBG=(()=>{
       if(d.god){g.sane=1;p.trapped=0}                              // рассудок на максимум, капкан снят
       if(d.speed){p.stamina=1;p.exhausted=false}},                 // бесконечная выносливость
     // из Game.draw, после hud()
-    draw(g){if(!ok(g)||!g.dbg.on)return;if(g.dbg.hint&&g.mode==="play"&&!g.fin)hints(g);bar(g.dbg);if(g.dbg.map&&g.mode!=="spec")minimap(g,g.dbg)}
+    draw(g){if(!ok(g)||!g.dbg.on)return;if(g.dbg.hint&&g.mode==="play"&&!g.fin)hints(g);if(g.dbg.sel)actMenu(g);bar(g.dbg);if(g.dbg.map&&g.mode!=="spec")minimap(g,g.dbg)}
   }})();
 
 // ---------------------------------------------------------------- старт и цикл
