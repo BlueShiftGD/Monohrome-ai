@@ -219,7 +219,7 @@ function icon(k,x,y,s){const u=s/2;ctx.save();ctx.translate(x,y);ctx.strokeStyle
 const AC=window.AudioContext||window.webkitAudioContext;let ac;try{ac=new AC()}catch(e){}
 const master=ac&&ac.createGain(),sfxB=ac&&ac.createGain(),musB=ac&&ac.createGain();if(ac){sfxB.connect(master);musB.connect(master);master.connect(ac.destination)}
 const SND={};
-["lamp","running","monster","scream","boiled","locust","scream_boiled","scream_locust","menu_music","sfx_dash","sfx_boom","sfx_open","sfx_step","sfx_mark","sfx_pickup","sfx_door_open","sfx_door_close","sfx_drawer","sfx_trap","sfx_glass","sfx_win","sfx_click","sfx_siren","sfx_lift","sfx_hide","sfx_pulse","final"].forEach(async n=>{for(const x of[".mp3",".ogg",".wav"])try{
+["lamp","running","monster","scream","boiled","locust","scream_boiled","scream_locust","menu_music","sfx_dash","sfx_boom","sfx_open","sfx_step","sfx_mark","sfx_pickup","sfx_door_open","sfx_door_close","sfx_drawer","sfx_trap","sfx_glass","sfx_win","sfx_click","sfx_siren","sfx_lift","sfx_hide","sfx_pulse","final","pa_spawn","pa_cable","pa_gate","pa_lift"].forEach(async n=>{for(const x of[".mp3",".ogg",".wav"])try{
   const r=await fetch(n+x);if(!r.ok)continue;SND[n]=await ac.decodeAudioData(await r.arrayBuffer());return}catch(e){}});
 class Ch{
   constructor(){this.src=null;this.l=1;this.r=1}
@@ -261,6 +261,17 @@ class Level{
   dead(g){const o=[];for(let y=1;y<SZ-1;y+=2)for(let x=1;x<SZ-1;x+=2)if(D4.filter(([dx,dy])=>g[y+dy][x+dx]===0).length===1)o.push([x,y]);return o}
   spread(c,n,ds){c=shuf(c.slice());for(const d of ds){const ch=[];for(const[x,y]of c){if(ch.every(([a,b])=>hyp(x-a,y-b)>=d))ch.push([x,y]);if(ch.length===n)return ch}}return null}
   exitOf(g,sx,sy){for(const[dx,dy]of D4)if(g[sy+dy][sx+dx]===0)return[sx+dx+.5,sy+dy+.5,Math.atan2(dy,dx)];return[sx+.5,sy+.5,0]}
+  story(){   // сюжетная цепочка: кабель к воротам + ключ/записка по пути, шестерня/записка у ворот
+    const path=this.path_to([1,1],[Math.floor(this.gate_c[0]),Math.floor(this.gate_c[1])],0);
+    if(path.length<12)return;
+    const trim=this.D.safe?2:5,cut=path.slice(0,-trim);this.cable=new Set(cut.map(c=>c[0]+":"+c[1]));   // сейв-зона у ворот уже обрезает путь, поэтому хвост короче
+    const all=this.floors[0].stands;if(all.length<2)return;   // обе сюжетные тумбочки — на этаже с воротами
+    const m0=Math.floor(cut.length*.33),m1=Math.max(m0+1,Math.ceil(cut.length*.66)),midC=cut.slice(m0,m1),
+      dm=n=>Math.min(...midC.map(c=>hyp(n.x-c[0]-.5,n.y-c[1]-.5))),dg=n=>hyp(n.x-this.gate_c[0],n.y-this.gate_c[1]);   // тумбочка у средней трети маршрута
+    const a=all.reduce((b,n)=>dm(n)<dm(b)?n:b),b=all.filter(n=>n!==a).reduce((q,n)=>dg(n)<dg(q)?n:q);
+    const junk=()=>{for(const fl of this.floors)for(const n of fl.stands)for(let j=0;j<2;j++)if(n.drawers[j][0]==="junk")return[n,j];return null};
+    const put=(n,j,it)=>{if(n.drawers[j][0]!=="junk"){const d=junk();if(d&&!(d[0]===n&&d[1]===j))d[0].drawers[d[1]]=n.drawers[j]}n.drawers[j]=it};   // не теряем код/детали/предохранитель
+    put(a,0,["key",""]);put(a,1,["note.c3",""]);put(b,0,["gear","part.gear.d"]);put(b,1,["note.act",""])}
   cap(n,len,base){return n<=base?n:Math.min(n,Math.max(base,len))}   // защита: сверх hard-нормы не просим больше, чем есть кандидатов (иначе build() вечно перегенерирует)
   build(){const S=SZ,SR=this.D.safeR,B=DIFF.hard.lvl,g0=this.maze(),g1=this.maze();g0[1][0]=5;g0[S-2][S-1]=4;
     this.start=[1.5,1.5];this.gate_c=[S-.5,S-1.5];this.start_angle=g0[1][2]===0?0:Math.PI/2;
@@ -315,7 +326,9 @@ class Level{
     for(let fi=0;fi<2;fi++){const fl=this.floors[fi],g=fl.grid,cd=[];   // стекло ("g") и капканы ("b")
       for(const[x,y]of this.cells)if(g[y][x]===0&&far(x,y,sc,3)&&far(x,y,this.start,5)&&(fi||far(x,y,this.gate_c,SR+3))&&!fl.stands.some(n=>hyp(n.x-x-.5,n.y-y-.5)<1.5))cd.push([x,y]);
       const hz=this.spread(cd,8,[7,5,3,0]);if(!hz)return false;fl.haz=hz.map(([x,y],i)=>({x:x+.5,y:y+.5,t:i<2?"b":"g",cd:0,sprung:false}))}
-    return true}
+    {const st=this.start,dd=c=>hyp(c[0]+.5-st[0],c[1]+.5-st[1]),cs=this.cells.slice().sort((a,b)=>dd(a)-dd(b)),n0=cs.find(c=>dd(c)>=1)||cs[0],K=["spawn","cable","gate","lift"];   // динамики: первый у старта, остальные — случайные клетки
+      this.pa=[n0,...shuf(cs.filter(c=>c!==n0)).slice(0,7)].map((c,i)=>({x:c[0]+.5,y:c[1]+.5,f:0,key:"pa."+K[i%4],once:false}))}
+    this.story();return true}
   in_safe(x,y,f){return this.D.safe&&f===0&&hyp(x-this.gate_c[0],y-this.gate_c[1])<this.D.safeR}   // DIFF.safe=false (кошмар) → зон нет вообще
   pass(v){return PASS(v)&&(v!==3||this.D.bash.on)}   // проходимость для монстров: закрытая дверь (3) — только если они умеют её ломать
   solid(x,y,f){const ix=Math.floor(x),iy=Math.floor(y);if(ix<0||iy<0||ix>=SZ||iy>=SZ)return true;{const v=this.floors[f].grid[iy][ix];return!(v===0||v===6||v===7)}}
@@ -740,12 +753,12 @@ class Game{
   new_game(){if(this.monsters)this.stopLoops();CH.final.stop();this.fin=null;this.touch.fin=false;this.cs={};if(this.mp)R=mulberry(this.seed||1);const L=this.level=new Level(this.D,this.CD,this.mp);
     const npl=this.mp?cl(NET.players.size+1,1,4):1,A=this.D.ai,gmf=A.spd*(1+.05*(npl-1));this.mps=MP.map(P=>({...P,sp:P.sp*gmf,pat:P.pat*gmf,vt:P.vt*A.vis,vn:P.vn*A.vis,hr:P.hr*A.hear}));const p=this.player={};this.reset_player();
     this.monsters=[0,1,2].map(t=>{const mf=pick([0,0,1]);return new Monster(L.far_cell(L.start,26,mf),mf,t,this.D)});
-    const bo=rnd(this.D.light.at[0],this.D.light.at[1]);R=Math.random;this.maxl=this.D.lives;this.lives=this.maxl;this.stage="maze";this.route=null;this.actT=0;this.actLives=this.lives;console.info("[WN] stage: maze");this.bo_n=0;this.mpm=0;this.imm=0;this.spec=null;this.specI=0;this.sniff_t=this.D.sniff?rnd(this.D.sniff[0],this.D.sniff[1]):0;this.push_t=0;this.labels=[];this.keys=0;this.has_code=false;this.killer=0;this.bo_at=bo;this.bo_done=false;this.mode="play";this.t=this.play_time=0;this.msg="";this.msg_t=0;
+    const bo=rnd(this.D.light.at[0],this.D.light.at[1]);R=Math.random;this.maxl=this.D.lives;this.lives=this.maxl;this.stage="maze";this.route=null;this.actT=0;this.actLives=this.lives;console.info("[WN] stage: maze");this.bo_n=0;this.mpm=0;this.imm=0;this.spec=null;this.specI=0;this.sniff_t=this.D.sniff?rnd(this.D.sniff[0],this.D.sniff[1]):0;this.push_t=0;this.labels=[];this.keys=0;this.has_code=false;this.killer=0;this.bo_at=bo;this.bo_done=false;this.mode="play";this.questStage=0;this.noteDoc=null;this.modePrev=null;this.t=this.play_time=0;this.msg="";this.msg_t=0;
     this.ui_stand=null;this.pad="";this.pad_msg="";this.shake=0;this.js_t=0;this.fade=1;this.interact=null;this.light=.9;this.fstate="normal";this.ft=rnd(this.D.light.first[0],this.D.light.first[1]);this.ftick=0;this._tm=null;
     this.inv={};this.slot=0;this.slots=[];this.glows=[];this.det_c=0;this.marks=[];this.markN=0;this.fx=[];this.drops=[];this.did=0;this.dropped=null;this.wires=[];this.wid=0;this.siren=0;this.siren_on=false;this.sirenT=0;this.sirenMine=false;this.gate_open=false;this.parts={gear:0,fuel:0};
     this.lift_on=false;this.lift_ready=false;this.lift_t=0;this.lift_c=0;this.lift_mine=false;this.hold=0;this.hum_t=0;this.wrong=0;this.ca=false;this.cb=false;
     this.dir_t=rnd(this.D.dir.gap[0],this.D.dir.gap[1]);this.raid=null;this.flash_t=0;this.strobe=0;this.sane=1;this.sane_c=0;this.lit=true;this.fear=false;this.ghost=null;this.ghost_t=rnd(8,14);this.step_t=rnd(6,12);this.say_t=0;this.sayI=0;
-    this.grab(true);this.notify(t("pa.spawn"),7);this.stopLoops();this.hook("onStart")}
+    this.pa_cd=0;this.pa_heard=new Set();this.paMsg="";this.paT=0;this.grab(true);this.stopLoops();this.hook("onStart")}
   reset_player(keepTorch){const L=this.level,p=this.player,tor=p.torch;Object.assign(p,{x:L.start[0],y:L.start[1],angle:L.start_angle,stamina:1,exhausted:false,sprinting:false,moving:false,
     hidden:false,hide_tile:null,hide_dir:0,hide_exit:[L.start[0],L.start[1]],look_off:0,cam:[L.start[0],L.start[1]],torch:!!keepTorch&&tor,bob_t:0,hide_cd:0,floor:0,z:0,vz:0,dash_t:0,dash_cd:0,adr:0,stim:0,shadow:0,trapped:0,charge:keepTorch&&p.charge!=null?p.charge:1,pills:0,det:0,mirror:0})}
   get live(){return this.mode==="play"||this.mode==="final"}   // идёт ли игра (обычная или финал) — для автопаузы
@@ -825,7 +838,7 @@ class Game{
       p.cam=[cx+dx*.44,cy+dy*.44];p.hide_cd=.5;blip("hide",.5,0);if(this.mp&&!NET.host)NET.event({type:"hide",x:cx,y:cy,f:p.floor});this.monsters.forEach(m=>{
       if(m.state===CHASE&&m.seen&&hyp(m.x-cx,m.y-cy)<6.5){m.alert([cx,cy]);m.lurk=m.D.ai.lurk-.9}})}
     else if(k==="stand"){this.ui_stand=it.o;this.mode="drawers";this.grab(false)}
-    else if(k==="gate"){const L=this.level,lk=this.hook("exitLocked");
+    else if(k==="gate"){this.questStage=Math.max(this.questStage|0,1);const L=this.level,lk=this.hook("exitLocked");
       if(lk)this.notify(t(lk),3);
       else if(this.gate_open)this.win();
       else if(this.siren_on)this.notify(t("n.gate.work",{s:Math.ceil(this.siren)}),2);
@@ -848,7 +861,7 @@ class Game{
     {const k0=n.drawers[i][0],bk=this.hook("takeBlock",k0);if(bk){this.notify(t(bk),3);return}
       if(USE.includes(k0)&&!this.inv[k0]&&this.slots.length>=this.SL&&!this.CD.swap){this.notify(t("n.slots.full",{n:this.SL}),3);return}}n.opened[i]=true;blip("drawer",.8,0);this.hook("onAct","drawer",n.x,n.y,this.player.floor);const k=n.drawers[i][0];if(this.mp){const f=this.player.floor,si=this.level.floors[f].stands.indexOf(n);if(si>=0)NET.event({type:"open",f,s:si,i})}
     this.take(k,null,true,n.drawers[i][1])}
-  take(k,who,own,txt){if(own&&k!=="junk")blip("pickup",.8,0);const L=this.level,sf=who?".o":".me",tp=(n,o)=>t("take."+n+sf,Object.assign({who:who},o));
+  take(k,who,own,txt){if(own&&k!=="junk")blip("pickup",.8,0);if(own&&k&&k.indexOf("note.")===0){this.readNote(k);return}const L=this.level,sf=who?".o":".me",tp=(n,o)=>t("take."+n+sf,Object.assign({who:who},o));
     if(k==="key"){this.keys++;this.notify(tp("key",{n:this.keys,max:KEYS}),this.keys<KEYS?3:5)}
     else if(k==="code"){this.has_code=true;this.notify(tp("code",{code:L.code}),5)}
     else if(k==="codeA"||k==="codeB"){this[k==="codeA"?"ca":"cb"]=true;this.notify(tp("frag",{txt:txt}),5)}
@@ -856,6 +869,15 @@ class Game{
     else if(k==="torch"){if(own){this.cs.tor=true;this.notify(t("n.pack.torch"),5)}}   // фонарь-предмет (условие «рюкзак»): другим игрокам при чужом взятии ничего не приходит
     else if(ITEMS[k]&&own){this.dropped=null;this.give(k,k==="flash"?3:k==="lockpick"?2:1);this.notify(t("take.item",{n:ITEMS[k].n,d:ITEMS[k].d})+(this.dropped?" "+t("n.pack.drop",{n:this.dropped}):""),4.5)}}
   close(){this.mode="play";this.ui_stand=null;this.grab(true)}
+  readNote(k){this.noteDoc=k;this.modePrev=this.mode;this.mode="note";if(k==="note.act")this.questStage=Math.max(this.questStage|0,2);this.grab(false)}   // читаем записку; акт дефектовки открывает цели лифта
+  closeNote(){this.mode=this.modePrev||"play";this.noteDoc=null;this.grab(this.mode==="play")}
+  drawNote(){const d=this.noteDoc;ctx.fillStyle="rgba(0,0,0,.82)";ctx.fillRect(0,0,W,H);
+    const pn=rect(W/2-280,H/2-292,560,584);box(pn,"#1a1a1a","#c8c8c8",3);
+    T(t(d+".title"),F(24,1),W/2,pn.y+38,"#f0f0f0",1);
+    const f=F(18),maxW=pn.w-64;let y=pn.y+82;
+    t(d+".body").split("\n").forEach(par=>{wrapT(par,f,maxW,6).forEach(ln=>{if(y<pn.y+pn.h-54){T(ln,f,pn.x+32,y,"#e6e6e6");y+=22}})});   // абзацы сохраняются
+    const nc=t("note.close"),hint=nc&&nc!=="note.close"?nc:(TOUCH?"коснись — закрыть":"E / Esc — закрыть");
+    T(hint,F(20),W/2,pn.y+pn.h-24,"#9a938e",1)}
   win(){if(this.mp){this.win_end();return}if(this.fin)return;this.fin_begin()}   // одиночная игра: сначала финал, победа — после него
   win_end(){this.mode="win";this.stopLoops();blip("win",1,0);this.grab(false);if(this.mp){this.mpm=2;NET.event({type:"win"})}}
   submit(){const L=this.level;
@@ -883,7 +905,7 @@ class Game{
   update(dt){this.t+=dt;this.actT=(this.actT||0)+dt;if(this.mode!==this._tm){this.touch.reset();this._tm=this.mode}
     if(this.msg_t>0)this.msg_t-=dt;this.shake=Math.max(0,this.shake-dt);if(this.mode==="pause"&&!this.mp)return;
     if(this.imm>0)this.imm-=dt;const m=this.mode;
-    if(["play","drawers","keypad","spec"].includes(m)||(this.mp&&m==="pause")){this.play_time+=dt;this.fade=Math.max(0,this.fade-dt/1.4);m==="spec"?this.update_spec(dt):this.update_player(dt);this.update_light(dt);this.update_extra(dt);DBG.update(this,dt);
+    if(["play","drawers","keypad","spec","note"].includes(m)||(this.mp&&m==="pause")){this.play_time+=dt;this.fade=Math.max(0,this.fade-dt/1.4);m==="spec"?this.update_spec(dt):this.update_player(dt);this.update_light(dt);this.update_extra(dt);DBG.update(this,dt);
       if(!this.mp)this.monsters.forEach(mo=>mo.update(dt,this));this.update_prox();if(m==="play")this.interact=this.find_interact();this.update_audio()}
     else if(m==="final")this.update_final(dt);
     else if(m==="jumpscare"){this.js_t+=dt;if(this.js_t>=JT){CH.scream.stop();if(this.lives>0)this.respawn();else if(this.mp)this.die_mp();else{this.mode="over";this.grab(false)}}}
@@ -896,6 +918,7 @@ class Game{
     if(m==="play"||m==="final"){if(c==="Space")this.jump();else if(c==="ShiftLeft"||c==="ShiftRight")this.dash();if(c==="KeyE")this.do_interact();else if(c==="KeyF")this.toggle_torch();else if(c==="KeyG")this.use("cracker");else if(c==="KeyQ")this.use_sel();else if(c==="KeyZ")this.cycle();else if(c==="KeyM")this.mark();else if(/^Digit[1-5]$/.test(c))this.selSlot(+c.slice(-1)-1);else if(/^Numpad[1-4]$/.test(c))this.say(+c.slice(-1)-1);else if(c==="Escape")this.pause(true)}
     else if(m==="pause"){if(c==="Escape")this.pause(false);else if(c==="KeyQ")this.exit="menu"}
     else if(m==="drawers"){if(c==="Escape"||c==="KeyE")this.close();else if(/^(Digit|Numpad)1$|ArrowUp/.test(c))this.open(0);else if(/^(Digit|Numpad)2$|ArrowDown/.test(c))this.open(1)}
+    else if(m==="note"){if(c==="KeyE"||c==="Escape")this.closeNote()}
     else if(m==="keypad"){if(c==="Escape")this.close();else if(c==="Backspace")this.kp("<");else if(c==="Enter"||c==="NumpadEnter"){if(this.pad.length===4)this.submit()}else if(/^\d$/.test(e.key))this.kp(e.key)}
     else if(m==="spec"){if(c==="Escape")this.exit="menu";else if(c==="KeyE"||c==="Space"||c==="ArrowRight")this.specI++;else if(c==="ArrowLeft")this.specI--}
     else if(m==="over"){if(c==="Enter")this.new_game();else if(c==="Escape")this.exit="menu"}
@@ -906,6 +929,7 @@ class Game{
     else if(m==="pause"||m==="over"||m==="win"){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}
     else if(m==="drawers"){const r=this.dr();let hit=false;for(let i=0;i<2;i++)if(inR(r[i],p)){this.open(i);hit=true}
       if(!hit&&(inR(this.closeR(),p)||!inR(this.panel(),p)))this.close()}
+    else if(m==="note")this.closeNote();
     else if(m==="keypad"){for(const[l,r]of this.padKeys()[1])if(inR(r,p)){this.kp(l);break}}}
   touchEv(kind,id,p){if(this.mode!=="play"&&this.mode!=="final")return;
     if(kind==="down")for(let i=0;i<this.SL;i++)if(this.slots[i]&&inR(this.slotRect(i),p)){if(this.slot===i)this.use_sel();else this.slot=i;return}
@@ -996,6 +1020,12 @@ class Game{
     this.dropped=null;this.give(d.k,d.c);this.notify(t("take.item",{n:ITEMS[d.k].n,d:ITEMS[d.k].d})+(this.dropped?" "+t("n.pack.drop",{n:this.dropped}):""),5)}
   spend(k){const n=(this.inv[k]|0)-1;if(n>0)this.inv[k]=n;else{delete this.inv[k];const i=this.slots.indexOf(k);if(i>=0)this.slots.splice(i,1);this.slot=cl(this.slot,0,Math.max(0,this.slots.length-1))}}
   nearest_mon(){const p=this.player;let b=99;for(const m of this.monsters)if(m.floor===p.floor)b=Math.min(b,hyp(m.x-p.x,m.y-p.y));return b}
+  paSay(k,s){if(this.pa_heard.has(k)){s.once=true;return}if(this.pa_cd>0||this.nearest_mon()<6)return;   // кулдаун или монстр рядом — молчим, динамик ждёт
+    this.pa_cd=20;this.pa_heard.add(k);s.once=true;const n=k.replace(".","_");
+    if(SND[n]){SND["sfx_"+n]=SND[n];this.snd3d(n,s.x,s.y,s.f,14,1.2)}   // алиас: blip() ищет sfx_+kind
+    this.paMsg=t(k);this.paT=4}
+  paTick(dt){const p=this.player;this.pa_cd=Math.max(0,this.pa_cd-dt);this.paT=Math.max(0,this.paT-dt);if(this.mode==="spec")return;
+    for(const s of(this.level.pa||[]))if(!s.once&&s.f===p.floor&&hyp(s.x-p.x,s.y-p.y)<2.5){this.paSay(s.key,s);if(this.pa_cd>0)break}}
   mirror_target(){const p=this.player,L=this.level,want=["key","gear","fuel"];let best=null;
     for(let fl=0;fl<2;fl++)for(const n of L.floors[fl].stands)for(let j=0;j<2;j++){if(n.opened[j]||!want.includes(n.drawers[j][0]))continue;
       const same=fl===p.floor,tx=same?n.x:L.stairs.x,ty=same?n.y:L.stairs.y,d=hyp(tx-p.x,ty-p.y)+(same?0:1000);
@@ -1062,7 +1092,7 @@ class Game{
     else{this.strobe=this.D.dir.shortLen;this.notify(t("n.short"),3);if(this.mp)NET.event({type:"short"})}}
   start_raid(){const ts=this.targets(),cnt=[0,0];ts.forEach(t=>{if(t.floor>=0)cnt[t.floor]++});   // облава: монстры стягиваются на этаж, где больше игроков (хост/одиночка)
     const f=cnt[0]===cnt[1]?pick([0,1]):cnt[1]>cnt[0]?1:0;this.raid={f,t:20,k:0};this.notify(t("n.raid",{f:f+1}),5);if(this.mp)NET.event({type:"raid",f})}
-  update_extra(dt){const p=this.player,L=this.level,f=p.floor,host=!this.mp||NET.host,alive=this.mode!=="spec";
+  update_extra(dt){const p=this.player,L=this.level,f=p.floor,host=!this.mp||NET.host,alive=this.mode!=="spec";this.paTick(dt);
     if(alive){p.adr=Math.max(0,p.adr-dt);p.stim=Math.max(0,p.stim-dt);p.shadow=Math.max(0,p.shadow-dt);p.trapped=Math.max(0,p.trapped-dt)}
     if(alive){p.pills=Math.max(0,p.pills-dt);p.det=Math.max(0,p.det-dt);p.mirror=Math.max(0,p.mirror-dt);
       if(p.torch){p.charge=Math.max(0,p.charge-dt/(this.CD.torchSec||TORCH_SEC));if(p.charge<=0){p.torch=false;this.notify(t("n.torch.out"),3)}}
@@ -1231,6 +1261,8 @@ class Game{
       else if(t===8){const on=L.pon.has(p.floor+":"+mx+":"+my);vl(c,top,h,Math.min(255,gg*.9));
         if(wx>.18&&wx<.82){vl(c,top+Math.floor(h*.22),Math.floor(h*.5),gg*.35);if(wx>.46&&wx<.54)vl(c,top+Math.floor(h*(on?.26:.4)),Math.floor(h*.16),Math.min(255,gg*1.7));
           if(on&&Math.floor(this.t*6+wx*5)%3===0)vl(c,top+Math.floor(h*.3),Math.max(1,Math.floor(h*.06)),255)}}
+      {const rdx=dx_+plx*cm,rdy=dy_+ply*cm,nx=side===0?mx-(rdx<0?-1:1):mx,ny=side===1?my-(rdy<0?-1:1):my;   // клетка со стороны игрока
+        if(L.cable&&t===1&&L.cable.has(nx+":"+ny)&&p.floor===0)vl(c,top+Math.floor(h*.57),Math.max(1,Math.floor(h*.05)),Math.min(255,gg*1.45))}   // кабель на стене (путь только на 1-м этаже)
       if(eg){const rdx=dx_+plx*cm,rdy=dy_+ply*cm,ncx=side===0?mx-(rdx<0?-1:1):mx,ncy=side===1?my-(rdy<0?-1:1):my;   // рисуем только с грани, обращённой в тупик
         if(ncx===L.easter.cx&&ncy===L.easter.cy)eggCol(c,top,h,wx,(side===0&&rdx<0)||(side===1&&rdy>0),gg)}}
     CR=CG=CB=1;const eyes=[],light=this.light;
@@ -1307,12 +1339,12 @@ class Game{
       T(window.t(t.other?"mir.other":"mir.near",{n:window.t(t.k==="key"?"item.key":t.k==="gear"?"part.gear.n":"part.fuel.n"),d:Math.round(t.d)}),F(20),W/2,H/2-60,"#e6e6e6",1,al)}}}
   hud(){const p=this.player,L=this.level;for(let i=0;i<this.maxl;i++)heart(40+i*42,38,30,i<this.lives?"#ebebeb":"#373737");T(t("hud.floor",{n:p.floor+1}),F(22),30,66,"#c8c8c8");
     ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-36,180,8);ctx.fillStyle=p.exhausted?"#787878":"#dcdcdc";ctx.fillRect(30,H-36,180*p.stamina,8);
-    const it=[];
+    const it=[],qs=this.questStage|0;
     if(this.noObj){}   // выживание: целей побега нет
-    else{it.push(t("hud.keys",{n:this.keys,max:KEYS}));
-      if(this.has_code)it.push(t("hud.code",{c:L.code}));it.push(t("hud.panels",{n:L.pon.size}));
-      if(this.parts.gear||this.parts.fuel){it.push(t("hud.gears",{n:this.parts.gear}));it.push(t("hud.fuel",{n:this.parts.fuel}))}}
-    if(this.siren_on)it.push(t("hud.gate.t",{s:Math.ceil(this.siren)}));else if(this.gate_open)it.push(t("hud.gate.open"));else if(this.lift_on)it.push(t("hud.lift.t",{s:Math.ceil(this.lift_t)}));else if(this.lift_ready)it.push(t("hud.lift.ready"));
+    else{if(qs>=1){it.push(t("hud.keys",{n:this.keys,max:KEYS}));
+        if(this.has_code)it.push(t("hud.code",{c:L.code}));it.push(t("hud.panels",{n:L.pon.size}))}
+      if(qs>=2){it.push(t("hud.gears",{n:this.parts.gear}));it.push(t("hud.fuel",{n:this.parts.fuel}))}}
+    if(qs>=1&&(this.siren_on||this.gate_open))it.push(this.siren_on?t("hud.gate.t",{s:Math.ceil(this.siren)}):t("hud.gate.open"));else if(qs>=2){if(this.lift_on)it.push(t("hud.lift.t",{s:Math.ceil(this.lift_t)}));else if(this.lift_ready)it.push(t("hud.lift.ready"))}
     it.forEach((s,i)=>{ctx.font=F(22);const w=ctx.measureText(s).width,r=rect(W-30-w-7,24+i*30-3,w+14,32);box(r,"#000","#c8c8c8",1);T(s,F(22),W-30-w,24+i*30,"#f0f0f0")});
     if(p.torch)T(t("hud.torch"),F(22),30,H-66,"#c8c8c8");if(this.D.marks&&!TOUCH&&this.mode!=="spec")T(t("hud.mark",{n:this.marks.length,max:MAXM}),F(18),30,H-124,"#9a9a9a");
     {const av=this.avail();let iy=96;
@@ -1330,6 +1362,7 @@ class Game{
       if(this.interact.k==="panel"&&L.pon.has(p.floor+":"+this.interact.o[0]+":"+this.interact.o[1]))tip=t("tip.panel.on");
       T(tip,F(32,1),W/2,H-135,0,1)}
     if(this.msg_t>0)T(this.msg,F(22),W/2,90,"#ebebeb",1,Math.min(1,this.msg_t));
+    if(this.paT>0&&this.paMsg){const a=Math.min(1,this.paT);T(t("hud.pa"),F(16),W/2,24,"#9a9a9a",1,a);T(this.paMsg,F(22),W/2,50,"#ebebeb",1,a)}   // субтитр громкой связи
     if(this.mode==="spec"&&this.spec)T(t("hud.spec",{n:this.spec.n}),F(22),W/2,H-40,"#a0a0a0",1);
     if(DBG.air(this)&&this.mode!=="spec"){ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-52,180,6);ctx.fillStyle=p.dash_cd>0?"#787878":"#f0f0f0";ctx.fillRect(30,H-52,180*(1-p.dash_cd/2),6);T(t("hud.dash.hint"),F(16),30,H-92,"#c8c8c8")}
     if(p.hidden&&this.mode!=="spec")T(t("hud.hide"),F(22),W/2,H-165,"#a0a0a0",1);
@@ -1348,7 +1381,7 @@ class Game{
     if(this.siren_on||this.lift_on||(this.fin&&m==="final"&&!this.fin.music)){ctx.fillStyle=`rgba(200,0,0,${.1+.12*Math.max(0,Math.sin(this.t*7))})`;ctx.fillRect(0,0,W,H)}
     if(this.fade>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,this.fade)})`;ctx.fillRect(0,0,W,H)}
     m==="final"?this.hud_final():this.hud();this.hook("onDraw");DBG.draw(this);if(TOUCH&&(m==="play"||m==="final"))this.touch.draw(!!this.interact);
-    if(m==="drawers")this.draw_drawers();else if(m==="keypad")this.draw_keypad();
+    if(m==="drawers")this.draw_drawers();else if(m==="keypad")this.draw_keypad();else if(m==="note")this.drawNote();
     else if(m==="pause"){ctx.fillStyle="rgba(0,0,0,.78)";ctx.fillRect(0,0,W,H);T(t("pause.title"),F(120,1),W/2,H/2-70,0,1);
       if(!TOUCH)T(t("pause.hint"),F(32,1),W/2,H/2+50,"#bebebe",1);this.btns().forEach(([l,,r])=>this.btn(l,r))}}
   draw_labels(){for(const[x,y,n,d]of this.labels||[])T(n,F(22),x,y,"#e6e6e6",1,cl(1.2-d/13,.25,1))}
@@ -1361,7 +1394,7 @@ class Game{
       if(!op){circ(cx,cy,10,"#ebebeb");T(""+(i+1),F(22),r.x+14,r.y+10,"#141414")}
       else{const[k,txt]=n.drawers[i];if(k==="key"){ctx.strokeStyle="#ebebeb";ctx.lineWidth=5;ctx.beginPath();ctx.arc(cx-40,cy,20,0,7);ctx.stroke();ctx.lineWidth=6;ctx.beginPath();
           ctx.moveTo(cx-18,cy);ctx.lineTo(cx+60,cy);ctx.moveTo(cx+40,cy);ctx.lineTo(cx+40,cy+18);ctx.moveTo(cx+58,cy);ctx.lineTo(cx+58,cy+14);ctx.stroke();T(t("item.key"),F(22),cx,r.y+r.h-22,0,1)}
-        else if(k==="code"||k==="codeA"||k==="codeB"){box(rc(cx,cy,220,110),"#e1e1e1");T(t("item.code"),F(22),cx,cy-33,"#1e1e1e",1);T(txt,F(32,1),cx,cy+13,"#0a0a0a",1)}else if(ITEMS[k]||PARTS[k]){const nm=ITEMS[k]?ITEMS[k].n:t(PARTS[k][0]);T(nm,F(28,1),cx,cy-22,0,1);T(t(txt),F(16),cx,cy+22,"#c8c8c8",1)}else T(t(txt),F(22),cx,cy,"#c8c8c8",1)}});
+        else if(k==="code"||k==="codeA"||k==="codeB"){box(rc(cx,cy,220,110),"#e1e1e1");T(t("item.code"),F(22),cx,cy-33,"#1e1e1e",1);T(txt,F(32,1),cx,cy+13,"#0a0a0a",1)}else if(ITEMS[k]||PARTS[k]){const nm=ITEMS[k]?ITEMS[k].n:t(PARTS[k][0]);T(nm,F(28,1),cx,cy-22,0,1);T(t(txt),F(16),cx,cy+22,"#c8c8c8",1)}else if(k&&k.indexOf("note.")===0)T(t(k+".title"),F(24,1),cx,cy,0,1);else T(t(txt),F(22),cx,cy,"#c8c8c8",1)}});
     T(t(TOUCH?"drw.touch":"drw.pc"),F(22),W/2,pn.y+505,"#bebebe",1)}
   draw_keypad(){ctx.fillStyle="rgba(0,0,0,.78)";ctx.fillRect(0,0,W,H);const ox=this.shake>0?Math.floor(Math.sin(this.t*60)*8):0;ctx.save();ctx.translate(ox,0);
     const[pn,ks]=this.padKeys();box(pn,"#1e1e1e","#d2d2d2",3);T(t("kp.title"),F(32,1),pn.x+pn.w/2,pn.y+42,0,1);
@@ -1391,33 +1424,123 @@ const fadeOv=()=>{if(fadeIn>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeIn)})`
 function drawLangBar(){const cur=getLang();langRects=[];ctx.font=F(24,1);ctx.textBaseline="middle";ctx.textAlign="center";let x=30;
   for(const l of LANG_LIST){const lb=LANG_SHORT[l],w=Math.ceil(ctx.measureText(lb).width)+24,r=rect(x,24,w,40),on=l===cur;langRects.push([l,r]);
     box(r,on?"rgba(255,255,255,.14)":"rgba(0,0,0,.35)",on?"#d2d2d2":"#4a4a4a",2);ctx.fillStyle=on?"#f5f5f5":"#7a7a7a";ctx.fillText(lb,x+w/2,24+21);x+=w+8}}
-function drawMenu(){const dt=menuDt,ease=(t,d)=>{const k=cl((menuT-t)/(d||.6),0,1);return 1-Math.pow(1-k,3)};
-  if(Math.random()<.04)flick=pick([.15,.5,1,.3]);else flick+=(1-flick)*.2;
-  ctx.fillStyle="#030303";ctx.fillRect(0,0,W,H);
-  const pul=.5+.5*Math.sin(menuT*1.3);
-  const gd=ctx.createRadialGradient(W/2,H/2-60,0,W/2,H/2-60,420+40*pul);gd.addColorStop(0,`rgba(255,255,255,${(.06+.03*pul)*flick})`);gd.addColorStop(1,"rgba(255,255,255,0)");ctx.fillStyle=gd;ctx.fillRect(0,0,W,H);
-  for(let i=0;i<3;i++){const fx=W*(.15+.35*i)+Math.sin(menuT*.15+i*2.1)*220,fy=H*(.55+.15*Math.sin(menuT*.1+i))+40,fg=ctx.createRadialGradient(fx,fy,0,fx,fy,320);
-    fg.addColorStop(0,"rgba(120,120,120,.07)");fg.addColorStop(1,"rgba(120,120,120,0)");ctx.fillStyle=fg;ctx.fillRect(0,0,W,H)}
-  for(const d of DUST){d.x+=d.vx*dt;d.y+=d.vy*dt;if(d.y<-5){d.y=H+5;d.x=Math.random()*W}if(d.x<-5)d.x=W+5;else if(d.x>W+5)d.x=-5;
-    ctx.globalAlpha=d.a*(.5+.5*Math.sin(menuT*1.5+d.p))*ease(.2,1);ctx.fillStyle="#cfcfcf";ctx.fillRect(d.x,d.y,d.r,d.r)}ctx.globalAlpha=1;
-  eyeT-=dt;if(!EYE&&eyeT<=0){const left=Math.random()<.5;EYE={x:left?rnd(60,300):rnd(W-300,W-60),y:rnd(H*.3,H*.75),t:0,life:rnd(2.5,4.5),s:rnd(.8,1.5)}}
-  if(EYE){EYE.t+=dt;const k=EYE.t/EYE.life;if(k>=1){EYE=null;eyeT=rnd(3,8)}else{const a=Math.sin(Math.PI*k)*((EYE.t%1.9)<.14?0:1);
-    for(const sg of[-1,1]){const ex=EYE.x+sg*20*EYE.s,ey=EYE.y,gg=ctx.createRadialGradient(ex,ey,0,ex,ey,26*EYE.s);gg.addColorStop(0,`rgba(255,255,255,${.35*a})`);gg.addColorStop(1,"rgba(255,255,255,0)");
-      ctx.fillStyle=gg;ctx.fillRect(ex-30*EYE.s,ey-30*EYE.s,60*EYE.s,60*EYE.s);ctx.fillStyle=`rgba(240,240,240,${a})`;ctx.beginPath();ctx.ellipse(ex,ey,6*EYE.s,2.6*EYE.s,0,0,7);ctx.fill()}}}
-  addNoise(ri(0,5));const v=235*flick;
-  if(Math.random()<.08)for(const d of[-6,6])T(TITLE,F(100,1),W/2+d+ri(-4,4),170+ri(-3,3),"#464646",1);
-  ctx.font=F(100,1);ctx.textAlign="left";ctx.textBaseline="middle";
-  const ch=[...TITLE],ws=ch.map(c=>ctx.measureText(c).width);let tx=W/2-ws.reduce((a,b)=>a+b,0)/2;
-  ch.forEach((c,i)=>{const e=ease(.1+i*.06,.7);ctx.globalAlpha=e;ctx.fillStyle=gr(v*(.85+.15*Math.sin(menuT*2+i*.6)));ctx.fillText(c,tx,170+Math.sin(menuT*1.6+i*.5)*3-(1-e)*40);tx+=ws[i]});ctx.globalAlpha=1;
-  const items=["menu.play","menu.mp","menu.controls","menu.settings"].map(k=>t(k));mrects=[];selY+=(360+sel*80-selY)*Math.min(1,dt*12);
-  {const sa=ease(.6,.5),bw=300+20*Math.sin(menuT*3);ctx.save();ctx.globalAlpha=sa*(.6+.3*Math.sin(menuT*4));
-    const bg2=ctx.createLinearGradient(W/2-bw,0,W/2+bw,0);bg2.addColorStop(0,"rgba(255,255,255,0)");bg2.addColorStop(.5,"rgba(255,255,255,.12)");bg2.addColorStop(1,"rgba(255,255,255,0)");
-    ctx.fillStyle=bg2;ctx.fillRect(W/2-bw,selY-30,bw*2,60);ctx.fillStyle="rgba(255,255,255,.35)";ctx.fillRect(W/2-bw*.6,selY+32,bw*1.2,1);ctx.fillRect(W/2-bw*.6,selY-32,bw*1.2,1);ctx.restore()}
-  items.forEach((l,i)=>{const a=i===sel,e=ease(.5+i*.15,.5);ctx.font=F(44,1);ctx.textAlign="center";ctx.textBaseline="middle";
-    const s2=a?"> "+l+" <":l,w=ctx.measureText(s2).width,off=(1-e)*-120,sh=a?Math.sin(menuT*6)*2:0;
-    ctx.globalAlpha=e;ctx.fillStyle=a?"#f5f5f5":"#6e6e6e";ctx.fillText(s2,W/2+off+sh,360+i*80);ctx.globalAlpha=1;mrects.push(rc(W/2,360+i*80,w+160,84))});
-  ctx.font=F(26);ctx.textAlign="center";ctx.globalAlpha=ease(1.3,.8)*(.7+.3*Math.sin(menuT*2));ctx.fillStyle="#5f5f5f";ctx.fillText(t(TOUCH?"menu.hint.touch":"menu.hint.pc"),W/2,H-40);ctx.globalAlpha=1;
-  drawLangBar();ctx.fillStyle="#000";for(let y=0;y<H;y+=4)ctx.fillRect(0,y,W,1);fadeOv()}
+// ---------------------------------------------------------------- главное меню «смотровое окно»
+// Всё статичное готовится один раз в mnBuild (и при смене языка в mnText), в кадре — только рисование. Время — menuT.
+const MN_TITLE=[..."WORST NIGHTMARE"],MN_NUM=["01","02","03","04"],MN_KEYS=["menu.play","menu.mp","menu.controls","menu.settings"];
+const MN_VER="1.0";   // номер сборки для панели состояния
+const MN_X=56,MN_Y=250,MN_IW=480,MN_IH=72,MN_BY=223,MN_BH=274,MN_LW=160,MN_LH=36,MN_PX=984;
+const MN_INK="#d6d0cc",MN_DIM="#6f6a67",MN_LINE="#2c2927",MN_BLOOD="#8b0f0f",MN_BG="#050505";
+const MN_GRAY=Array.from({length:96},(_,i)=>`rgb(${i+2},${i+1},${i})`);   // тёплый «бетонный» серый
+let MN=null,mnMX=0;
+addEventListener("pointermove",e=>{mnMX=cl(e.clientX/innerWidth*2-1,-1,1)},{passive:true});   // курсор для параллакса
+if(document.fonts)document.fonts.ready.then(()=>{MN=null});   // шрифт догрузился позже — пересобрать кэш букв
+const mnCan=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c};
+const mnEase=(from,dur)=>{const k=cl((menuT-from)/dur,0,1);return 1-(1-k)*(1-k)*(1-k)};
+const mnStr=(k,d)=>{const s=t(k);return s&&s!==k?s:d};   // нет ключа в lang.js — берём русский текст
+
+function mnBuild(){const m={lang:null,prevT:0,sel:-1,selAt:.55,drift:0,par:0,glAt:2+Math.random()*2,gl:0,glI:0,glX:0,eyeAt:5,eyeEnd:0,eye:{x:0,y:0},
+    r:MN_KEYS.map((k,i)=>rect(MN_X,MN_Y+i*MN_IH,MN_IW,MN_IH)),langs:LANG_LIST.map((l,i)=>[l,rect(MN_X+i*72,16,64,64)]),
+    fNum:F(16),fSm:F(16),fMid:F(22,1),fLang:F(22,1),labels:[],fonts:[],sizes:[],str:null,cur:0,glyphs:[],low:mnCan(MN_LW,MN_LH),bg:mnCan(W,H),scan:mnCan(W,H),tick:null};
+  // бетон: крапины, швы опалубки, отверстия от стяжек
+  let g=m.bg.getContext("2d");g.fillStyle=MN_BG;g.fillRect(0,0,W,H);
+  for(let i=0;i<9000;i++){g.fillStyle=Math.random()<.5?"rgba(214,208,204,.045)":"rgba(0,0,0,.5)";g.fillRect(Math.random()*W,Math.random()*H,Math.random()*3+1,Math.random()*2+1)}
+  g.fillStyle="rgba(214,208,204,.05)";for(let x=320;x<W;x+=320)g.fillRect(x,0,1,H);g.fillRect(0,110,W,1);g.fillRect(0,590,W,1);
+  g.fillStyle="#000";for(let x=300;x<W;x+=320)for(const y of[130,570]){g.beginPath();g.arc(x,y,5,0,7);g.fill()}
+  // скан-линии
+  g=m.scan.getContext("2d");g.fillStyle="rgba(0,0,0,.24)";for(let y=0;y<H;y+=3)g.fillRect(0,y,W,1);
+  // трафаретные буквы: каждая в своём холсте, с прорезями-перемычками
+  const tf=F(68,1);ctx.font=tf;let x=MN_X;
+  for(const ch of MN_TITLE){const w=ctx.measureText(ch).width,c=mnCan(Math.ceil(w)+8,96),q=c.getContext("2d");q.font=tf;q.textBaseline="middle";q.fillStyle=MN_INK;q.fillText(ch,4,50);
+    q.globalCompositeOperation="destination-out";q.fillRect(0,38,c.width,4);
+    q.globalCompositeOperation="source-atop";q.fillStyle="rgba(5,5,5,.55)";for(let i=0;i<70;i++)q.fillRect(Math.random()*c.width,Math.random()*96,Math.random()*3+1,2);   // сколы краски
+    m.glyphs.push({c,x:x-4});x+=w+3}
+  // коридор: затемнение дальнего конца и краёв (в низком разрешении)
+  const lg=m.low.getContext("2d");m.lg=lg;
+  m.far=lg.createRadialGradient(MN_LW*.56,MN_LH/2,0,MN_LW*.56,MN_LH/2,20);m.far.addColorStop(0,"rgba(0,0,0,.94)");m.far.addColorStop(.3,"rgba(0,0,0,.6)");m.far.addColorStop(1,"rgba(0,0,0,0)");
+  m.side=ctx.createLinearGradient(0,0,W,0);for(const[p,a]of[[0,.9],[.27,.74],[.46,.08],[.7,0],[.84,.45],[1,.85]])m.side.addColorStop(p,`rgba(5,5,5,${a})`);
+  m.edge=ctx.createLinearGradient(0,MN_BY,0,MN_BY+MN_BH);for(const[p,a]of[[0,.9],[.16,0],[.84,0],[1,.9]])m.edge.addColorStop(p,`rgba(0,0,0,${a})`);
+  m.fill=ctx.createLinearGradient(MN_X,0,MN_X+MN_IW,0);m.fill.addColorStop(0,MN_BLOOD);m.fill.addColorStop(.65,"#5c0a0a");m.fill.addColorStop(1,"rgba(60,6,6,0)");
+  return m}
+
+// тексты: пересобираются только при смене языка
+function mnText(m){m.lang=getLang();
+  MN_KEYS.forEach((k,i)=>{const s=t(k).toUpperCase();let z=34;ctx.font=F(z,1);while(z>18&&ctx.measureText(s).width>MN_IW-100){z--;ctx.font=F(z,1)}m.labels[i]=s;m.fonts[i]=F(z,1);m.sizes[i]=z});
+  m.str={head:mnStr("menu.state","СОСТОЯНИЕ"),sec:mnStr("menu.sector","СЕКТОР"),secV:"−4",ver:mnStr("menu.version","ВЕРСИЯ"),obj:mnStr("menu.object","ОБЪЕКТ"),objV:"12",wait:"> "+mnStr("menu.wait","ОЖИДАНИЕ")};
+  ctx.font=m.fSm;m.cur=ctx.measureText(m.str.wait).width;
+  const s=mnStr("menu.ticker","ОБЪЕКТ 12 · СЕКТОР −4 · ПРОТОКОЛ АДАПТАЦИИ")+" · ",f=F(20);ctx.font=f;
+  const c=mnCan(Math.ceil(ctx.measureText(s).width),40),q=c.getContext("2d");q.font=f;q.textBaseline="middle";q.fillStyle="#8d8783";q.fillText(s,0,21);m.tick=c}
+
+// процедурный коридор: сечения от ближнего к дальнему, par — параллакс (-1..1)
+function mnCorridor(m){const g=m.lg,run=menuT*.55,base=Math.floor(run),ph=run-base,cy=MN_LH*.5+Math.sin(menuT*1.1)*.5,par=m.par*1.5;
+  g.fillStyle="#000";g.fillRect(0,0,MN_LW,MN_LH);
+  for(let k=0;k<16;k++){const z=Math.max(.2,(k+1-ph)*.7),z2=(k+2-ph)*.7,n=base+k,
+      cx=MN_LW*.56+par*(z-2)/(z+2),cx2=MN_LW*.56+par*(z2-2)/(z2+2),hw=58/z,hh=22/z,hw2=58/z2,hh2=22/z2,v=Math.max(2,94*Math.exp(-z*.2))|0;
+    g.fillStyle=MN_GRAY[n&1?v:(v*.82)|0];g.fillRect(cx-hw,cy-hh,hw*2,hh*2);   // стены
+    g.fillStyle=MN_GRAY[(v*.45)|0];g.beginPath();g.moveTo(cx-hw,cy-hh);g.lineTo(cx+hw,cy-hh);g.lineTo(cx2+hw2,cy-hh2);g.lineTo(cx2-hw2,cy-hh2);g.fill();   // потолок
+    g.fillStyle=MN_GRAY[(v*.65)|0];g.beginPath();g.moveTo(cx-hw,cy+hh);g.lineTo(cx+hw,cy+hh);g.lineTo(cx2+hw2,cy+hh2);g.lineTo(cx2-hw2,cy+hh2);g.fill();   // пол
+    if(n%4===1||n%4===3){const d=n%4===1?-1:1,ax=cx+d*(hw*.8+hw2*.2),bx=cx2+d*(hw*.2+hw2*.8),ah=hh*.8+hh2*.2,bh=hh*.2+hh2*.8;   // дверные проёмы
+      g.fillStyle=MN_GRAY[(v*.18)|0];g.beginPath();g.moveTo(ax,cy-ah*.45);g.lineTo(bx,cy-bh*.45);g.lineTo(bx,cy+bh);g.lineTo(ax,cy+ah);g.fill()}
+    if(n%3===0){const on=Math.sin(menuT*17+n*5)>-.93?1:.25;g.fillStyle=MN_GRAY[Math.min(95,v*1.7*on)|0];g.fillRect(cx-hw*.16,cy-hh*.97,hw*.32,Math.max(1,hh*.1))}   // лампы
+    g.fillStyle=MN_GRAY[(v*.3)|0];g.fillRect(cx-hw,cy-hh,1,hh*2);g.fillRect(cx+hw-1,cy-hh,1,hh*2)}   // стыки панелей
+  g.fillStyle=m.far;g.fillRect(0,0,MN_LW,MN_LH)}
+
+function mnWindow(m){
+  mnCorridor(m);
+  ctx.globalAlpha=mnEase(0,1.2)*(Math.sin(menuT*23)*Math.sin(menuT*3.7)>.9?.7:1);ctx.imageSmoothingEnabled=true;ctx.drawImage(m.low,0,MN_BY,W,MN_BH);ctx.globalAlpha=1;
+  ctx.fillStyle=m.edge;ctx.fillRect(0,MN_BY,W,MN_BH);ctx.fillStyle=m.side;ctx.fillRect(0,MN_BY,W,MN_BH);
+  ctx.fillStyle="#000";ctx.fillRect(0,MN_BY-8,W,8);ctx.fillRect(0,MN_BY+MN_BH,W,8);   // стальная рама
+  ctx.fillStyle="#34302e";ctx.fillRect(0,MN_BY-9,W,1);ctx.fillRect(0,MN_BY+MN_BH+8,W,1);
+  for(let x=20;x<W;x+=124){circ(x,MN_BY-4,2,"#3a3634");circ(x,MN_BY+MN_BH+4,2,"#3a3634")}}
+
+function mnHead(m){
+  if(menuT>=m.glAt){m.glAt=menuT+3+Math.random()*3;m.gl=2;m.glI=Math.random()*MN_TITLE.length|0;m.glX=(Math.random()<.5?-1:1)*(Math.random()<.5?2:3)}   // глитч на 2 кадра
+  for(let i=0;i<m.glyphs.length;i++){const q=m.glyphs[i],e=mnEase(i*.03,.18);if(e<=0)continue;   // 15 букв за 0.6 с
+    const hit=m.gl>0&&(i===m.glI||i===m.glI+1),y=104-(1-e)*14;
+    if(hit){ctx.globalAlpha=.55;ctx.fillStyle=MN_BLOOD;ctx.fillRect(q.x,y+54,q.c.width,3)}
+    ctx.globalAlpha=e;ctx.drawImage(q.c,q.x+(hit?m.glX:0),y)}
+  if(m.gl>0)m.gl--;
+  ctx.globalAlpha=mnEase(.6,.4);ctx.fillStyle=MN_BLOOD;ctx.fillRect(MN_X,200,96,4);ctx.globalAlpha=1;
+  const cur=getLang();langRects.length=m.langs.length;
+  for(let i=0;i<m.langs.length;i++){const p=m.langs[i],r=p[1],on=p[0]===cur;langRects[i]=p;
+    box(r,on?"#1c1312":"#0a0909",on?MN_INK:MN_LINE,2);T(LANG_SHORT[p[0]],m.fLang,r.x+32,r.y+32,on?MN_INK:MN_DIM,1)}}
+
+function mnItems(m){mrects.length=m.r.length;
+  for(let i=0;i<m.r.length;i++){const r=m.r[i],e=mnEase(.35+i*.06,.3),on=i===sel,ox=(e-1)*60,cy=r.y+r.h/2;mrects[i]=r;
+    ctx.globalAlpha=e;ctx.fillStyle=MN_LINE;ctx.fillRect(r.x+ox,r.y,r.w,1);if(i===m.r.length-1)ctx.fillRect(r.x+ox,r.y+r.h,r.w,1);
+    let dx=ox;
+    if(on){const k=cl((menuT-m.selAt)/.12,0,1);dx+=2*k;
+      ctx.fillStyle=m.fill;ctx.fillRect(r.x+ox,r.y+5,r.w*k,r.h-9);
+      ctx.fillStyle="#f2eeeb";ctx.fillRect(r.x+ox-14,r.y+5,4,r.h-9);ctx.fillRect(r.x+ox-14,r.y+5,14,3);ctx.fillRect(r.x+ox-14,r.y+r.h-7,14,3)}   // белая скоба
+    ctx.globalAlpha=1;T(MN_NUM[i],m.fNum,r.x+dx+30,cy,on?MN_INK:MN_DIM,1,e);T(m.labels[i],m.fonts[i],r.x+dx+68,cy-m.sizes[i]/2,on?"#f2eeeb":"#8a8480",0,e)}}
+
+function mnPanel(m){const a=mnEase(.7,.5),s=m.str,x=MN_PX+20;if(a<=0)return;
+  ctx.globalAlpha=a*.86;ctx.fillStyle=MN_BG;ctx.fillRect(MN_PX,MN_Y,240,288);ctx.globalAlpha=a;
+  ctx.fillStyle=MN_LINE;ctx.fillRect(MN_PX,MN_Y,240,1);ctx.fillRect(MN_PX,MN_Y+287,240,1);ctx.fillRect(MN_PX,MN_Y+52,240,1);ctx.fillRect(MN_PX,MN_Y+228,240,1);
+  ctx.fillStyle=MN_BLOOD;ctx.fillRect(MN_PX,MN_Y,4,52);ctx.globalAlpha=1;
+  T(s.head,m.fMid,x,MN_Y+16,MN_INK,0,a);
+  T(s.obj,m.fSm,x,MN_Y+76,MN_DIM,0,a);T(s.objV,m.fMid,x+156,MN_Y+72,MN_INK,0,a);
+  T(s.sec,m.fSm,x,MN_Y+126,MN_DIM,0,a);T(s.secV,m.fMid,x+156,MN_Y+122,MN_INK,0,a);
+  T(s.ver,m.fSm,x,MN_Y+176,MN_DIM,0,a);T(MN_VER,m.fMid,x+156,MN_Y+172,MN_INK,0,a);
+  T(s.wait,m.fSm,x,MN_Y+248,MN_INK,0,a);
+  if(menuT%1<.55){ctx.globalAlpha=a;ctx.fillStyle=MN_INK;ctx.fillRect(x+m.cur+8,MN_Y+247,10,18);ctx.globalAlpha=1}}
+
+function mnTicker(m){const c=m.tick,y=H-56;ctx.fillStyle="#000";ctx.fillRect(0,y,W,40);ctx.fillStyle=MN_LINE;ctx.fillRect(0,y,W,1);ctx.fillRect(0,y+39,W,1);
+  ctx.globalAlpha=mnEase(.8,.6);for(let x=-((menuT*42)%c.width);x<W;x+=c.width)ctx.drawImage(c,x,y);ctx.globalAlpha=1}
+
+function drawMenu(){if(!MN)MN=mnBuild();const m=MN;if(m.lang!==getLang())mnText(m);
+  if(menuT<m.prevT){m.prevT=0;m.sel=-1;m.selAt=.55;m.glAt=2;m.gl=0;m.eyeAt=5;EYE=null}   // вернулись из игры — анимации заново
+  const dt=cl(menuT-m.prevT,0,.05);m.prevT=menuT;
+  if(sel!==m.sel){if(m.sel>=0)m.selAt=menuT;m.sel=sel}
+  m.par+=(cl(mnMX+Math.sin(menuT*.23)*.25,-1,1)-m.par)*Math.min(1,dt*4);
+  ctx.drawImage(m.bg,0,0);mnWindow(m);
+  // пыль: после смены пункта 0.6 с летит быстрее
+  const boost=1+6*cl(1-(menuT-m.selAt)/.6,0,1)*(menuT>=m.selAt?1:0),da=mnEase(.2,1);ctx.fillStyle=MN_INK;
+  for(let i=0;i<DUST.length;i++){const d=DUST[i];d.x+=d.vx*dt*boost;d.y+=d.vy*dt*boost;if(d.y<-5){d.y=H+5;d.x=Math.random()*W}if(d.x<-5)d.x=W+5;else if(d.x>W+5)d.x=-5;
+    ctx.globalAlpha=d.a*(.5+.5*Math.sin(menuT*1.5+d.p))*da;ctx.fillRect(d.x,d.y,d.r,d.r)}
+  ctx.globalAlpha=1;
+  mnHead(m);mnItems(m);mnPanel(m);mnTicker(m);
+  ctx.globalAlpha=.18;addNoise((menuT*24|0)%6);ctx.globalAlpha=1;   // зерно 24 раза в секунду
+  ctx.drawImage(m.scan,0,0);fadeOv()}
 function drawControls(){ctx.fillStyle="#040404";ctx.fillRect(0,0,W,H);addNoise(ri(0,5));T(t("menu.controls"),F(64,1),W/2,80,"#ebebeb",1);
   [...(TOUCH?TOUCH_LINES:KEY_LINES),...GOAL].forEach((s,i)=>{const e=cl((ctlT-i*.06)/.35,0,1);T(t(s),F(24),W/2+(1-e)*-60,150+i*32,"#c8c8c8",1,e)});
   T(t(TOUCH?"ctl.back.touch":"ctl.back.pc"),F(26),W/2,H-36,"#787878",1);fadeOv()}
