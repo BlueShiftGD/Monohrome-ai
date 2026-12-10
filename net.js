@@ -11,7 +11,7 @@
 //
 // Элементы index.html, которые ищет этот файл (все необязательные — если элемента нет, соответствующая часть просто молчит):
 //   лобби/вход:  p-mp, p-lobby, mp-err, nick, btn-create, code-in, btn-join, btn-mp-back, mp-vis(select open|private), pub-list(ul), pub-empty,
-//                lb-code, lb-count, lb-players, lb-max, lb-diff, lb-speed, lb-desc, lb-vis, btn-start, lb-wait, btn-leave, btn-copy
+//                lb-code, lb-count, lb-players, lb-max, lb-diff, lb-speed, lb-vis, btn-start, lb-wait, btn-leave, btn-copy
 //   кнопки в углу: btn-prof, btn-fr
 //   профиль:     p-prof, prof-tab-login, prof-tab-reg, prof-guest, prof-user, prof-nick-wrap, prof-nick, prof-email, prof-pass, btn-prof-submit,
 //                btn-google, btn-logout, prof-name, prof-mail, prof-nick2, btn-nick-save, prof-err, btn-prof-close
@@ -837,9 +837,6 @@ function renderLobby() {
     [...sc.options].forEach((o, i) => { o.textContent = t(cl[i].nameKey); });
     sc.value = cm ? mc : "normal"; sc.disabled = !NET.host;
   }
-  setText("lb-desc", t("diff." + md.diff + ".d")   // описание берётся по сложности (ключи diff.<имя>.d в lang.js)
-    + (md.speed ? " " + t("mode.speed.d") : "")
-    + (cm && cm.id !== "normal" ? " " + t(cm.descKey) : ""));
   setText("lb-vis", NET.host ? t(pubWanted ? "vis.open" : "vis.private") : "");
 }
 

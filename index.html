@@ -514,18 +514,6 @@
                     color: var(--blood-hi)
                 }
 
-        #lb-desc {
-            min-height: 38px;
-            margin: -4px 0 14px;
-            padding: 9px 12px;
-            font-size: 14px;
-            line-height: 1.4;
-            color: #b8aaa5;
-            background: #0a0505;
-            border-left: 3px solid var(--blood);
-            border-radius: 0 4px 4px 0
-        }
-
         #lb-wait {
             display: none;
             margin: 0 0 12px;
@@ -655,8 +643,21 @@
             opacity: .75;
             touch-action: manipulation
         }
-            #btn-set:hover, #btn-set:active { opacity: 1; border-color: var(--blood-hi); background: rgba(40,6,6,.85) }
-            #btn-set svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round }
+
+            #btn-set:hover, #btn-set:active {
+                opacity: 1;
+                border-color: var(--blood-hi);
+                background: rgba(40,6,6,.85)
+            }
+
+            #btn-set svg {
+                width: 22px;
+                height: 22px;
+                stroke: currentColor;
+                fill: none;
+                stroke-width: 2;
+                stroke-linecap: round
+            }
 
         #wn-fps {
             display: none;
@@ -670,7 +671,10 @@
             pointer-events: none
         }
 
-        #btn-jump, #btn-dash { opacity: var(--hud-a,1); zoom: var(--hud-s,1) }
+        #btn-jump, #btn-dash {
+            opacity: var(--hud-a,1);
+            zoom: var(--hud-s,1)
+        }
 
         #set {
             display: none;
@@ -687,18 +691,87 @@
             padding: calc(56px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b)) calc(14px + var(--safe-l));
             box-sizing: border-box
         }
-            #set .panel { display: block; max-width: 520px }
-            #set .set-h { margin: 18px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font: 16px "MonoFontBold","MonoFont",monospace; letter-spacing: 3px; color: var(--blood-hi) }
-            #set .set-h:first-child { margin-top: 0 }
-            #set .set-row { margin: 0 0 12px }
-            #set .set-l { font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim) }
-            #set .set-v { float: right; font-size: 14px; color: var(--ink) }
-            #set .set-chk { display: flex; align-items: center; justify-content: space-between; gap: 12px }
-            #set input[type=range] { -webkit-appearance: auto; appearance: auto; height: 28px; padding: 0; margin: 4px 0 0; border: 0; background: transparent; accent-color: var(--blood-hi); touch-action: pan-y }
-            #set input[type=checkbox] { -webkit-appearance: auto; appearance: auto; width: 26px; height: 26px; margin: 0; flex: none; padding: 0; accent-color: var(--blood-hi) }
-            #set select { margin: 4px 0 0 }
-            #set .kbtn { width: 150px; height: 36px; margin: 0; font-size: 14px; flex: none }
-            #set #set-reload { display: none }
+
+            #set .panel {
+                display: block;
+                max-width: 520px
+            }
+
+            #set .set-h {
+                margin: 18px 0 10px;
+                padding-bottom: 4px;
+                border-bottom: 1px solid var(--line);
+                font: 16px "MonoFontBold","MonoFont",monospace;
+                letter-spacing: 3px;
+                color: var(--blood-hi)
+            }
+
+                #set .set-h:first-child {
+                    margin-top: 0
+                }
+
+            #set .set-row {
+                margin: 0 0 12px
+            }
+
+            #set .set-l {
+                font-size: 13px;
+                letter-spacing: 1px;
+                text-transform: uppercase;
+                color: var(--dim)
+            }
+
+            #set .set-v {
+                float: right;
+                font-size: 14px;
+                color: var(--ink)
+            }
+
+            #set .set-chk {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px
+            }
+
+            #set input[type=range] {
+                -webkit-appearance: auto;
+                appearance: auto;
+                height: 28px;
+                padding: 0;
+                margin: 4px 0 0;
+                border: 0;
+                background: transparent;
+                accent-color: var(--blood-hi);
+                touch-action: pan-y
+            }
+
+            #set input[type=checkbox] {
+                -webkit-appearance: auto;
+                appearance: auto;
+                width: 26px;
+                height: 26px;
+                margin: 0;
+                flex: none;
+                padding: 0;
+                accent-color: var(--blood-hi)
+            }
+
+            #set select {
+                margin: 4px 0 0
+            }
+
+            #set .kbtn {
+                width: 150px;
+                height: 36px;
+                margin: 0;
+                font-size: 14px;
+                flex: none
+            }
+
+            #set #set-reload {
+                display: none
+            }
 
         /* ================= локализация / профиль / друзья / чат ================= */
         #btn-prof, #btn-fr, #btn-chat {
@@ -719,46 +792,260 @@
             opacity: .75;
             touch-action: manipulation
         }
-            #btn-prof:hover, #btn-prof:active, #btn-fr:hover, #btn-fr:active, #btn-chat:hover, #btn-chat:active { opacity: 1; border-color: var(--blood-hi); background: rgba(40,6,6,.85) }
-            #btn-prof svg, #btn-fr svg, #btn-chat svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-        #btn-prof { right: calc(108px + var(--safe-r)) }
-        #btn-fr { right: calc(158px + var(--safe-r)) }
-        #btn-chat { display: none; right: calc(208px + var(--safe-r)) }
-            #btn-chat svg { display: block; margin: 9px auto }
 
-        .panel .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px }
-            .panel .tabs button { margin: 0; height: 40px; font-size: 14px }
-            .panel .tabs button.on { background: var(--blood); border-color: var(--blood-hi); color: #fff }
-        .panel .hint { margin: -6px 0 12px; font-size: 12px; line-height: 1.35; letter-spacing: .5px; color: var(--dim) }
-            .panel .hint:empty { display: none }
-        .panel .val { margin: 0 0 12px; padding: 10px 12px; background: #060303; border: 1px solid var(--line); border-radius: 4px; font-size: 16px; word-break: break-all; min-height: 18px }
-        .panel .note { margin: 0 0 12px; padding: 9px 12px; font-size: 14px; line-height: 1.4; color: #b8aaa5; background: #0a0505; border-left: 3px solid var(--blood); border-radius: 0 4px 4px 0 }
-        .panel .msg { min-height: 18px; margin: 0 0 10px; font-size: 14px; line-height: 1.3; color: #ff5a4d; text-align: center }
-            .panel .msg:empty { min-height: 0; margin: 0 }
-        #google-err { white-space: pre-wrap; word-break: break-word; text-align: left; font-size: 12px; line-height: 1.35 }
-        .panel .lbl.pub-h { margin-top: 4px }
+            #btn-prof:hover, #btn-prof:active, #btn-fr:hover, #btn-fr:active, #btn-chat:hover, #btn-chat:active {
+                opacity: 1;
+                border-color: var(--blood-hi);
+                background: rgba(40,6,6,.85)
+            }
 
-        .plist { list-style: none; margin: 0 0 14px; padding: 0; max-height: 200px; overflow-y: auto; touch-action: pan-y; border: 1px solid var(--line); border-radius: 4px; background: #060303 }
-            .plist:empty { display: none }
-            .plist li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 15px; border-bottom: 1px solid #1a1010 }
-                .plist li:last-child { border-bottom: 0 }
-                .plist li.empty { justify-content: center; color: var(--dim); font-size: 13px; text-align: center }
-                .plist .fr-n, .plist .pub-t { flex: 1; min-width: 0; word-break: break-word }
-            .panel .plist li button { display: block; width: auto; height: 32px; margin: 0; padding: 0 10px; flex: none; font-size: 12px; letter-spacing: 1px }
-        #pub-empty { margin: 0 0 12px; padding: 8px; text-align: center; font-size: 13px; color: var(--dim) }
-        .fr-st { flex: none; font-size: 12px; letter-spacing: 1px; text-transform: uppercase }
-        .st-online { color: #8fd694 }
-        .st-lobby { color: #d9b24c }
-        .st-playing { color: #d86a6a }
-        .st-offline { color: #6a6060 }
-        .fr-search { display: flex; gap: 8px; margin: 0 0 10px }
-            .fr-search input { flex: 1; min-width: 0; margin: 0 }
-            .panel .fr-search button { width: auto; height: 44px; margin: 0; flex: none; font-size: 14px }
-        #fr-result > div { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 10px; border: 1px dashed var(--blood); border-radius: 4px }
-            #fr-result .fr-n { flex: 1; min-width: 0; word-break: break-word }
-            .panel #fr-result button { width: auto; height: 32px; margin: 0; padding: 0 10px; flex: none; font-size: 12px }
-        .vis-tag { margin: 0 0 10px; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: var(--blood-hi) }
-            .vis-tag:empty { display: none }
+            #btn-prof svg, #btn-fr svg, #btn-chat svg {
+                width: 22px;
+                height: 22px;
+                stroke: currentColor;
+                fill: none;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round
+            }
+
+        #btn-prof {
+            right: calc(108px + var(--safe-r))
+        }
+
+        #btn-fr {
+            right: calc(158px + var(--safe-r))
+        }
+
+        #btn-chat {
+            display: none;
+            right: calc(208px + var(--safe-r))
+        }
+
+            #btn-chat svg {
+                display: block;
+                margin: 9px auto
+            }
+
+        .panel .tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin: 0 0 12px
+        }
+
+            .panel .tabs button {
+                margin: 0;
+                height: 40px;
+                font-size: 14px
+            }
+
+                .panel .tabs button.on {
+                    background: var(--blood);
+                    border-color: var(--blood-hi);
+                    color: #fff
+                }
+
+        .panel .hint {
+            margin: -6px 0 12px;
+            font-size: 12px;
+            line-height: 1.35;
+            letter-spacing: .5px;
+            color: var(--dim)
+        }
+
+            .panel .hint:empty {
+                display: none
+            }
+
+        .panel .val {
+            margin: 0 0 12px;
+            padding: 10px 12px;
+            background: #060303;
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            font-size: 16px;
+            word-break: break-all;
+            min-height: 18px
+        }
+
+        .panel .note {
+            margin: 0 0 12px;
+            padding: 9px 12px;
+            font-size: 14px;
+            line-height: 1.4;
+            color: #b8aaa5;
+            background: #0a0505;
+            border-left: 3px solid var(--blood);
+            border-radius: 0 4px 4px 0
+        }
+
+        .panel .msg {
+            min-height: 18px;
+            margin: 0 0 10px;
+            font-size: 14px;
+            line-height: 1.3;
+            color: #ff5a4d;
+            text-align: center
+        }
+
+            .panel .msg:empty {
+                min-height: 0;
+                margin: 0
+            }
+
+        #google-err {
+            white-space: pre-wrap;
+            word-break: break-word;
+            text-align: left;
+            font-size: 12px;
+            line-height: 1.35
+        }
+
+        .panel .lbl.pub-h {
+            margin-top: 4px
+        }
+
+        .plist {
+            list-style: none;
+            margin: 0 0 14px;
+            padding: 0;
+            max-height: 200px;
+            overflow-y: auto;
+            touch-action: pan-y;
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            background: #060303
+        }
+
+            .plist:empty {
+                display: none
+            }
+
+            .plist li {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 8px 10px;
+                font-size: 15px;
+                border-bottom: 1px solid #1a1010
+            }
+
+                .plist li:last-child {
+                    border-bottom: 0
+                }
+
+                .plist li.empty {
+                    justify-content: center;
+                    color: var(--dim);
+                    font-size: 13px;
+                    text-align: center
+                }
+
+            .plist .fr-n, .plist .pub-t {
+                flex: 1;
+                min-width: 0;
+                word-break: break-word
+            }
+
+        .panel .plist li button {
+            display: block;
+            width: auto;
+            height: 32px;
+            margin: 0;
+            padding: 0 10px;
+            flex: none;
+            font-size: 12px;
+            letter-spacing: 1px
+        }
+
+        #pub-empty {
+            margin: 0 0 12px;
+            padding: 8px;
+            text-align: center;
+            font-size: 13px;
+            color: var(--dim)
+        }
+
+        .fr-st {
+            flex: none;
+            font-size: 12px;
+            letter-spacing: 1px;
+            text-transform: uppercase
+        }
+
+        .st-online {
+            color: #8fd694
+        }
+
+        .st-lobby {
+            color: #d9b24c
+        }
+
+        .st-playing {
+            color: #d86a6a
+        }
+
+        .st-offline {
+            color: #6a6060
+        }
+
+        .fr-search {
+            display: flex;
+            gap: 8px;
+            margin: 0 0 10px
+        }
+
+            .fr-search input {
+                flex: 1;
+                min-width: 0;
+                margin: 0
+            }
+
+        .panel .fr-search button {
+            width: auto;
+            height: 44px;
+            margin: 0;
+            flex: none;
+            font-size: 14px
+        }
+
+        #fr-result > div {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 12px;
+            padding: 8px 10px;
+            border: 1px dashed var(--blood);
+            border-radius: 4px
+        }
+
+        #fr-result .fr-n {
+            flex: 1;
+            min-width: 0;
+            word-break: break-word
+        }
+
+        .panel #fr-result button {
+            width: auto;
+            height: 32px;
+            margin: 0;
+            padding: 0 10px;
+            flex: none;
+            font-size: 12px
+        }
+
+        .vis-tag {
+            margin: 0 0 10px;
+            font-size: 13px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--blood-hi)
+        }
+
+            .vis-tag:empty {
+                display: none
+            }
 
         /* ---------- чат ---------- */
         #chat {
@@ -779,38 +1066,184 @@
             -webkit-user-select: text;
             user-select: text
         }
-            #chat button { height: 28px; margin: 0; padding: 0 9px; background: #140808; color: var(--ink); border: 1px solid #3a2020; border-radius: 3px; cursor: pointer; font: 12px "MonoFont",monospace; letter-spacing: 1px; text-transform: uppercase; touch-action: manipulation }
-                #chat button:hover, #chat button:active { background: #3a0b0b; color: #fff }
-                #chat button.on { background: var(--blood); border-color: var(--blood-hi); color: #fff }
-                #chat button.unread::after { content: " •"; color: #ffcf4d }
-            #chat #chat-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line) }
-            #chat .sp { flex: 1 }
-            #chat.min #chat-body { display: none }
-            #chat #chat-body { display: flex; flex-direction: column }
-            #chat-log-g, #chat-log-t { height: 150px; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; padding: 6px 8px; box-sizing: border-box }
-            .chat-msg { padding: 2px 0; line-height: 1.3; word-break: break-word }
-            .chat-n { color: var(--blood-hi) }
-            .chat-msg.mine .chat-n { color: #8fd694 }
-            #chat-row { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--line) }
-            #chat-in { flex: 1; min-width: 0; height: 32px; padding: 0 8px; box-sizing: border-box; background: #060303; color: var(--ink); border: 1px solid #3a2020; border-radius: 3px; font: 16px "MonoFont",ui-monospace,Menlo,Consolas,monospace; outline: none; -webkit-user-select: text; user-select: text; -webkit-appearance: none; appearance: none }
-                #chat-in:focus { border-color: var(--blood-hi) }
-                #chat-in:disabled { opacity: .5 }
-            #chat #chat-row button { height: 32px }
-            /* в игре: прозрачный журнал слева по центру; поле ввода — только пока печатаешь (клавиша T / кнопка) */
-            #chat.in-game { top: 34%; bottom: auto; width: min(360px,46vw); background: none; border: 0; box-shadow: none; pointer-events: none }
-                #chat.in-game #chat-head, #chat.in-game #chat-row { display: none }
-                #chat.in-game #chat-body { display: flex }
-                #chat.in-game #chat-log-g, #chat.in-game #chat-log-t { height: auto; max-height: 26vh; overflow: hidden; padding: 0; text-shadow: 0 1px 2px #000, 0 0 6px #000 }
-                #chat.in-game:not(.typing) .chat-msg:nth-last-child(n+7) { display: none }
-                #chat.in-game.typing { top: calc(8px + var(--safe-t)); background: rgba(8,4,4,.92); border: 1px solid var(--line); border-top: 2px solid var(--blood); box-shadow: 0 0 24px rgba(0,0,0,.8); pointer-events: auto }
-                    #chat.in-game.typing #chat-head, #chat.in-game.typing #chat-row { display: flex }
-                    #chat.in-game.typing #chat-log-g, #chat.in-game.typing #chat-log-t { max-height: 90px; overflow-y: auto; padding: 6px 8px }
+
+            #chat button {
+                height: 28px;
+                margin: 0;
+                padding: 0 9px;
+                background: #140808;
+                color: var(--ink);
+                border: 1px solid #3a2020;
+                border-radius: 3px;
+                cursor: pointer;
+                font: 12px "MonoFont",monospace;
+                letter-spacing: 1px;
+                text-transform: uppercase;
+                touch-action: manipulation
+            }
+
+                #chat button:hover, #chat button:active {
+                    background: #3a0b0b;
+                    color: #fff
+                }
+
+                #chat button.on {
+                    background: var(--blood);
+                    border-color: var(--blood-hi);
+                    color: #fff
+                }
+
+                #chat button.unread::after {
+                    content: " •";
+                    color: #ffcf4d
+                }
+
+            #chat #chat-head {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 6px 8px;
+                border-bottom: 1px solid var(--line)
+            }
+
+            #chat .sp {
+                flex: 1
+            }
+
+            #chat.min #chat-body {
+                display: none
+            }
+
+            #chat #chat-body {
+                display: flex;
+                flex-direction: column
+            }
+
+        #chat-log-g, #chat-log-t {
+            height: 150px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            touch-action: pan-y;
+            padding: 6px 8px;
+            box-sizing: border-box
+        }
+
+        .chat-msg {
+            padding: 2px 0;
+            line-height: 1.3;
+            word-break: break-word
+        }
+
+        .chat-n {
+            color: var(--blood-hi)
+        }
+
+        .chat-msg.mine .chat-n {
+            color: #8fd694
+        }
+
+        #chat-row {
+            display: flex;
+            gap: 6px;
+            padding: 6px 8px;
+            border-top: 1px solid var(--line)
+        }
+
+        #chat-in {
+            flex: 1;
+            min-width: 0;
+            height: 32px;
+            padding: 0 8px;
+            box-sizing: border-box;
+            background: #060303;
+            color: var(--ink);
+            border: 1px solid #3a2020;
+            border-radius: 3px;
+            font: 16px "MonoFont",ui-monospace,Menlo,Consolas,monospace;
+            outline: none;
+            -webkit-user-select: text;
+            user-select: text;
+            -webkit-appearance: none;
+            appearance: none
+        }
+
+            #chat-in:focus {
+                border-color: var(--blood-hi)
+            }
+
+            #chat-in:disabled {
+                opacity: .5
+            }
+
+        #chat #chat-row button {
+            height: 32px
+        }
+        /* в игре: прозрачный журнал слева по центру; поле ввода — только пока печатаешь (клавиша T / кнопка) */
+        #chat.in-game {
+            top: 34%;
+            bottom: auto;
+            width: min(360px,46vw);
+            background: none;
+            border: 0;
+            box-shadow: none;
+            pointer-events: none
+        }
+
+            #chat.in-game #chat-head, #chat.in-game #chat-row {
+                display: none
+            }
+
+            #chat.in-game #chat-body {
+                display: flex
+            }
+
+            #chat.in-game #chat-log-g, #chat.in-game #chat-log-t {
+                height: auto;
+                max-height: 26vh;
+                overflow: hidden;
+                padding: 0;
+                text-shadow: 0 1px 2px #000, 0 0 6px #000
+            }
+
+            #chat.in-game:not(.typing) .chat-msg:nth-last-child(n+7) {
+                display: none
+            }
+
+            #chat.in-game.typing {
+                top: calc(8px + var(--safe-t));
+                background: rgba(8,4,4,.92);
+                border: 1px solid var(--line);
+                border-top: 2px solid var(--blood);
+                box-shadow: 0 0 24px rgba(0,0,0,.8);
+                pointer-events: auto
+            }
+
+                #chat.in-game.typing #chat-head, #chat.in-game.typing #chat-row {
+                    display: flex
+                }
+
+                #chat.in-game.typing #chat-log-g, #chat.in-game.typing #chat-log-t {
+                    max-height: 90px;
+                    overflow-y: auto;
+                    padding: 6px 8px
+                }
 
         @media (max-height:520px) {
-            #p-prof, #p-fr { max-width: 560px }
-            .plist { max-height: 96px }
-            #chat { width: min(300px,56vw) }
-            #chat-log-g, #chat-log-t { height: 90px }
+            #p-prof, #p-fr {
+                max-width: 560px
+            }
+
+            .plist {
+                max-height: 96px
+            }
+
+            #chat {
+                width: min(300px,56vw)
+            }
+
+            #chat-log-g, #chat-log-t {
+                height: 90px
+            }
         }
     </style>
 </head>
@@ -919,7 +1352,6 @@
                     <select id="lb-cond">
                         <option value="normal" selected>normal</option>
                     </select>
-                    <div id="lb-desc"></div>
                     <button id="btn-start" class="primary" type="button" data-i18n="lobby.start">Начать игру</button>
                     <div id="lb-wait" data-i18n="lobby.wait">Ожидание хоста...</div>
                     <button id="btn-leave" class="ghost" type="button" data-i18n="lobby.leave">Выйти из лобби</button>
@@ -1056,18 +1488,18 @@
     <script>
         // мелкая UI-логика: сворачивание чата и подсказка к типу комнаты
         (function () {
-            var c = document.getElementById("chat"), mb = document.getElementById("btn-chat-min");
-            if (c) {
-                if (matchMedia("(pointer:coarse)").matches || innerHeight < 520) c.classList.add("min");
-                if (mb) mb.addEventListener("click", function () { c.classList.toggle("min"); });
-                ["chat-tab-g", "chat-tab-t", "chat-in"].forEach(function (id) {
-                    var e = document.getElementById(id);
-                    if (e) e.addEventListener(id === "chat-in" ? "focus" : "click", function () { c.classList.remove("min"); });
-                });
-            }
-            var sel = document.getElementById("mp-vis"), h = document.getElementById("mp-vis-hint");
-            function hint() { if (sel && h && window.t) h.textContent = t(sel.value === "open" ? "vis.open.hint" : "vis.private.hint"); }
-            if (sel) { sel.addEventListener("change", hint); addEventListener("langchange", hint); hint(); }
+        var c = document.getElementById("chat"), mb = document.getElementById("btn-chat-min");
+        if (c) {
+        if (matchMedia("(pointer:coarse)").matches || innerHeight < 520) c.classList.add("min");
+        if (mb) mb.addEventListener("click", function () { c.classList.toggle("min"); });
+        ["chat-tab-g", "chat-tab-t", "chat-in"].forEach(function (id) {
+        var e = document.getElementById(id);
+        if (e) e.addEventListener(id === "chat-in" ? "focus" : "click", function () { c.classList.remove("min"); });
+        });
+        }
+        var sel = document.getElementById("mp-vis"), h = document.getElementById("mp-vis-hint");
+        function hint() { if (sel && h && window.t) h.textContent = t(sel.value === "open" ? "vis.open.hint" : "vis.private.hint"); }
+        if (sel) { sel.addEventListener("change", hint); addEventListener("langchange", hint); hint(); }
         })();
     </script>
 </body>
