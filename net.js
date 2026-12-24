@@ -88,6 +88,7 @@ function errText(e) {
 
 const app = initializeApp(firebaseConfig);                  // игровая база (по умолчанию)
 const db = getDatabase(app);                                // dbGame
+const authGame = getAuth(app);                              // анонимный вход: без него правила не пустят в lobbies
 const appSocial = initializeApp(configSocial, "social");
 const authSocial = getAuth(appSocial);
 const dbSocial = getDatabase(appSocial);
@@ -115,6 +116,7 @@ const NET = window.NET = {
   pushMon(a) { if (joined && NET.host) set(monRef, a).catch(() => {}); },
   event(o) { if (joined) push(evRef, { ...o, from: myId, n: NET.nick }).catch(() => {}); },
   async create(nick, vis, diff, speed, cond) {
+    await signInAnonymously(authGame);
     NET.nick = cleanNick(nick);
     diff = DIFFS.includes(diff) ? diff : "normal"; speed = !!speed; cond = metaCond({ cond });
     let code = genCode();
@@ -134,6 +136,7 @@ const NET = window.NET = {
     syncPublic();
   },
   async join(nick, codeRaw) {
+    await signInAnonymously(authGame);
     const code = (codeRaw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (code.length < 4 || code.length > 6) throw new Error("net.err.code");
     const snap = await get(ref(db, "lobbies/" + code));

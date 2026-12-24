@@ -1,0 +1,112 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lobbies": {
+      "$code": {
+        ".read": "auth != null && $code.matches(/^[A-Z0-9]{4,6}$/)",
+        ".write": "auth != null && $code.matches(/^[A-Z0-9]{4,6}$/)",
+        "meta": {
+          "host": {
+            ".validate": "newData.isString() && newData.val().length <= 12"
+          },
+          "max": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 16"
+          },
+          "mode": {
+            ".validate": "newData.isString() && newData.val().length <= 12"
+          },
+          "diff": {
+            ".validate": "newData.isString() && newData.val().length <= 12"
+          },
+          "speed": {
+            ".validate": "newData.isBoolean()"
+          },
+          "cond": {
+            ".validate": "newData.isString() && newData.val().length <= 24"
+          },
+          "status": {
+            ".validate": "newData.val() === 'lobby' || newData.val() === 'playing'"
+          },
+          "seed": {
+            ".validate": "newData.isNumber()"
+          },
+          "created": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "players": {
+          "$pid": {
+            "x": {
+              ".validate": "newData.isNumber()"
+            },
+            "y": {
+              ".validate": "newData.isNumber()"
+            },
+            "a": {
+              ".validate": "newData.isNumber()"
+            },
+            "f": {
+              ".validate": "newData.isNumber()"
+            },
+            "h": {
+              ".validate": "newData.isNumber()"
+            },
+            "t": {
+              ".validate": "newData.isNumber()"
+            },
+            "s": {
+              ".validate": "newData.isNumber()"
+            },
+            "z": {
+              ".validate": "newData.isNumber()"
+            },
+            "m": {
+              ".validate": "newData.isNumber()"
+            },
+            "q": {
+              ".validate": "newData.isNumber()"
+            },
+            "w": {
+              ".validate": "newData.isNumber()"
+            },
+            "j": {
+              ".validate": "newData.isNumber()"
+            },
+            "n": {
+              ".validate": "newData.isString() && newData.val().length <= 30"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "mon": {
+          ".validate": true
+        },
+        "ev": {
+          "$id": {
+            "n": {
+              ".validate": "newData.isString() && newData.val().length <= 30"
+            },
+            "txt": {
+              ".validate": "newData.isString() && newData.val().length <= 150"
+            },
+            "type": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "from": {
+              ".validate": "newData.isString() && newData.val().length <= 12"
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}
