@@ -368,13 +368,21 @@ function makeFinalLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(
 // Кабина лифта: 3×3 в центре сетки (пол x,y=19..21, стены 18 и 22). Дверь (3) — север (20,18), щиток (8) — запад (18,20), трещина — центр, винтовка — у южной стены.
 // cabin — рендер берёт текстуры лифта; hgt — низкий потолок (необязательное поле Level, по умолчанию 1).
 function makeLiftLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(1)),Lf=Object.create(Level.prototype);
-  for(let y=19;y<=21;y++)for(let x=19;x<=21;x++)g[y][x]=0;
-  g[18][20]=3;g[20][18]=8;
-  Object.assign(Lf,{D:D||DIFF.hard,CD:{},mp:false,size:S,gate_floor:0,wedge:new Set(),smokes:[],start:[19.5,20.5],start_angle:0,gate_c:[-99,-99],   // старт на запад от трещины, лицом на восток
-    stairs:{x:-60,y:-60},stairs_exit:[[-60,-60,0],[-60,-60,0]],lift:[-99,-99],pon:new Set(),easter:null,code:"0000",sc:0,cells:[],crack:{x:20.5,y:20.5},cabin:true,hgt:.95,
-    items:[{k:"gun",x:20.5,y:21.5}],   // объекты-спрайты кабины (винтовка); пропадает при подборе
-    floors:[{grid:g,stands:[],lamps:[[20.5,20.5]],haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[[],[]]});
+  for(let y=19;y<=20;y++)for(let x=19;x<=20;x++)g[y][x]=0;
+  g[18][19]=g[18][20]=3;g[19][18]=8;   // кабина 2×2: дверь на две клетки, щиток на западе
+  Object.assign(Lf,{D:D||DIFF.hard,CD:{},mp:false,size:S,gate_floor:0,wedge:new Set(),smokes:[],start:[19.4,19.8],start_angle:0,gate_c:[-99,-99],   // старт на запад от трещины, лицом на восток
+    stairs:{x:-60,y:-60},stairs_exit:[[-60,-60,0],[-60,-60,0]],lift:[-99,-99],pon:new Set(),easter:null,code:"0000",sc:0,cells:[],crack:{x:20,y:20},cabin:true,hgt:.9,
+    items:[{k:"gun",x:20,y:20.75}],   // объекты-спрайты кабины (винтовка); пропадает при подборе
+    floors:[{grid:g,stands:[],lamps:[[20,20]],haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[[],[]]});
   return Lf}
+// Маска трещин кабины 128×128 (на весь пол 2×2): значение = с какого удара видна линия
+const CRACKM=(()=>{const c=document.createElement("canvas");c.width=c.height=128;const g=c.getContext("2d",{willReadFrequently:true}),r=mulberry(12);g.lineCap="round";
+  const out=new Uint8Array(16384);
+  for(let st=4;st>=1;st--){g.clearRect(0,0,128,128);g.strokeStyle="#fff";
+    for(let i=0;i<(st===1?3:4);i++){let x=64,y=64,a=r()*6.283;g.lineWidth=st===1?2.6:2;g.beginPath();g.moveTo(x,y);
+      for(let k=0,n=st===1?4:3+st*2;k<n;k++){a+=(r()-.5)*1.3;x+=Math.cos(a)*7;y+=Math.sin(a)*7;g.lineTo(x,y)}g.stroke()}
+    const d=g.getImageData(0,0,128,128).data;for(let i=0;i<16384;i++)if(d[i*4+3]>100)out[i]=st}
+  return out})();
 const NOONE={id:null,x:-99,y:-99,floor:-1,hidden:true,torch:false,sprinting:false};
 const SCN=["scn.0","scn.1","scn.2"];
 class Monster{
@@ -550,7 +558,7 @@ const SPR_LGUN=sprite(40,120,(g,w,h)=>{poly(g,[[.42,0],[.58,0],[.6,.62],[.4,.62]
   poly(g,[[.3,.62],[.7,.62],[.78,1],[.22,1]],w,h,"#6a4a3a");g.fillStyle="#d0d0d0";g.fillRect(w*.46,0,w*.08,h*.05)});
 const SPR_LHAND=sprite(60,70,(g,w,h)=>{poly(g,[[.22,1],[.78,1],[.8,.55],[.2,.55]],w,h,"#7c7c7c");   // рука из трещины: ладонь и четыре пальца
   for(const[x,t]of[[.2,.12],[.38,0],[.56,.05],[.74,.2]])poly(g,[[x,.6],[x+.14,.6],[x+.1,t],[x+.04,t]],w,h,"#9a9a9a")});
-const DECAL={drop:[.3,.2,SPR_DROP],mark:[.34,.62,SPR_MARK],door:[1,1,SPR_DOOR],glass:[.55,.1,SPR_GLASS],trap:[.5,.14,SPR_TRAP],wire:[.9,.06,SPR_WIRE],chair:[.5,.78,SPR_CHAIR],table:[1.7,.6,SPR_TABLE],cot:[1.7,.32,SPR_COT],cotw:[3,.32,SPR_COT],bin:[.5,.62,SPR_BIN],crack:[.9,.06,SPR_CRACK],gun:[.3,.6,SPR_LGUN],hand:[.3,.35,SPR_LHAND]};   // [ширина, высота, спрайт] в клетках
+const DECAL={drop:[.3,.2,SPR_DROP],mark:[.34,.62,SPR_MARK],door:[1,1,SPR_DOOR],glass:[.55,.1,SPR_GLASS],trap:[.5,.14,SPR_TRAP],wire:[.9,.06,SPR_WIRE],chair:[.5,.78,SPR_CHAIR],table:[1.7,.6,SPR_TABLE],cot:[1.7,.32,SPR_COT],cotw:[3,.32,SPR_COT],bin:[.5,.62,SPR_BIN],crack:[.9,.06,SPR_CRACK],gun:[.3,.6,SPR_LGUN],hand:[.3,.45,SPR_LHAND]};   // [ширина, высота, спрайт] в клетках
 // PNG-подмена спрайтов. Файл есть — объект спрайта меняется НА МЕСТЕ (ссылки в DECAL / SPR_MONS / SPR_STAIRS остаются верными),
 // размер на экране (wu/hu) и освещение прежние. Файла нет — остаётся процедурный спрайт, ошибок нет.
 function pngSprite(file,sp,noEyes){const im=new Image();
@@ -1257,7 +1265,7 @@ class Game{
   lift_begin(){if(this.mp)return;this.route="lift";this.level=makeLiftLevel(this.D);this.reset_player();this.monsters=[];
     this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;this.lift_ready=false;   // хвосты лабиринта
     this.light=.9;this.fstate="normal";this.strobe=0;this.flash_t=0;this.sane=1;this.touch.lift=true;this.winTxt=null;
-    this.setStage("lift");this.mode="lift";this.lift={floor:0,cracks:0,reload:0,power:LF.pmax,hand:0,handIn:rnd(LF.hand[0],LF.hand[1]),under:rnd(LF.under[0],LF.under[1]),jam:false,t:0,win:null,end:null,hold:0,jh:0,fall:0,hit:0,gun:false};
+    this.setStage("lift");this.mode="lift";this.lift={floor:0,cracks:0,reload:0,power:LF.pmax,hand:0,handIn:rnd(LF.hand[0],LF.hand[1]),under:rnd(LF.under[0],LF.under[1]),jam:false,t:0,win:null,end:null,hold:0,jh:0,fall:0,hit:0,gun:false,anim:0};
     this.touch.gun=false;this.notify(tfin("lift.n.hint","ПОДБЕРИ ВИНТОВКУ У ЮЖНОЙ СТЕНЫ"),6)}   // gun — винтовка подобрана; reload — сек до готовности; handIn — до следующей руки; under — до удара снизу; win — окно стоп-крана; end — затемнение; hold/jh — удержание; fall — чёрный экран; hit — вспышка
   lift_facing(){return Math.abs(angD(this.player.angle,Math.PI))<LF.face}   // лицом к западной стене (щиток), ±35°
   lift_gun(){const p=this.player,o=(this.level.items||[]).find(i=>i.k==="gun");if(!o)return null;const dx=o.x-p.x,dy=o.y-p.y;
@@ -1284,6 +1292,9 @@ class Game{
   update_lift(dt){const p=this.player,S=this.lift,tc=TOUCH?this.touch:null,bf=tc?Object.values(tc.bf):[],hE=keys.has("KeyE");if(tc)tc.gun=S.gun;
     let turn=mouseTurn(dt)*.0024*SET.sens+((keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0))*2*dt;mouseDX=0;if(tc)turn+=tc.pop()*.005*SET.sens;
     p.angle+=turn;p.moving=p.sprinting=false;p.cam=[p.x,p.y];S.t+=dt;
+    {const a0=S.anim;if(S.hit>0)S.anim-=dt*1.6;else if(S.power>0&&S.floor<LF.top)S.anim+=dt*.8;   // бег шахты за окном
+      if(S.hit<=0&&Math.floor(S.anim)>Math.floor(a0))blip("step",.25,0);
+      this.light=S.power<=0?.4:.95-(Math.random()<.03?.3*SET.strobe:0)-S.hit*.5}
     if(p.z>0||p.vz>0){p.vz-=7*dt;p.z+=p.vz*dt;if(p.z<=0){p.z=0;p.vz=0}}
     if(S.end!=null){S.end+=dt;this.fade=Math.min(1,S.end/LF.fade);if(S.end>=LF.fade+.4)this.lift_finish();return}
     const r0=S.reload;S.reload=Math.max(0,S.reload-dt);if(r0>0&&S.reload<=0)blip("click",.5,0);S.hit=Math.max(0,S.hit-dt);
@@ -1310,6 +1321,8 @@ class Game{
     if(S.floor>=LF.top&&!S.jam)S.win=LF.win;this.mode="lift";this.fade=S.fall>0?1:.8;this.imm=2;this.notify(t("n.respawn"),4)}
   hud_lift(){const S=this.lift,top=S.floor>=LF.top,bl=top&&Math.floor(this.t*4)%2===0,cx=W/2,pw=cl(S.power/LF.pmax,0,1),
       bar=(y,v,col)=>{ctx.fillStyle="#1e1e1e";ctx.fillRect(cx-100,y,200,8);ctx.fillStyle=col;ctx.fillRect(cx-100,y,200*cl(v,0,1),8)};
+    if(S.power<=0&&!top){ctx.fillStyle=`rgba(150,0,0,${.12+.1*Math.max(0,Math.sin(this.t*4))})`;ctx.fillRect(0,0,W,H)}   // аварийный свет
+    if(S.power>0&&!top)for(let i=0;i<3;i++){const q=(this.t*1.2+i/3)%1;T("▲",F(26,1),cx+105,115-q*60,"#e6e6e6",1,1-q)}
     if(S.hit>0){ctx.fillStyle=`rgba(140,0,0,${.45*S.hit/LF.hit})`;ctx.fillRect(0,0,W,H)}
     for(let i=0;i<this.maxl;i++)heart(40+i*42,38,30,i<this.lives?"#ebebeb":"#373737");
     T(String(Math.floor(S.floor)),F(120,1),cx,64,top?(bl?"#ff4a38":"#b81f14"):"#f0f0f0",1);
@@ -1328,7 +1341,7 @@ class Game{
     if(this.msg_t>0)T(this.msg,F(22),cx,H-90,"#ebebeb",1,Math.min(1,this.msg_t));
     if(!TOUCH&&this.mode==="lift"&&!locked)T(t("hud.click"),F(22),cx,H-195,"#a0a0a0",1)}
   // ---- рендер мира
-  render_world(){const p=this.player,L=this.level,[cx0,cy0]=p.cam,zf=this.fin,sk=zf?zf.shake:0,cx=cx0+(sk?(Math.random()-.5)*.06*sk:0),cy=cy0+(sk?(Math.random()-.5)*.06*sk:0),ang=p.angle+this.wob(),bob=p.moving&&!p.hidden?Math.trunc(Math.sin(p.bob_t)*2):0,hor=(RH>>1)+bob,bg=BGS[p.torch||zf?1:0];
+  render_world(){const p=this.player,L=this.level,[cx0,cy0]=p.cam,zf=this.fin,sk=zf?zf.shake:0,LS=L.cabin?this.lift:null,mv=LS&&LS.power>0&&LS.floor<LF.top,jolt=LS?LS.hit/LF.hit:0,cs=LS?(mv?.07:0)+jolt*.9:sk,cx=cx0+(cs?(Math.random()-.5)*.06*cs:0),cy=cy0+(cs?(Math.random()-.5)*.06*cs:0),ang=p.angle+this.wob(),bob=p.moving&&!p.hidden?Math.trunc(Math.sin(p.bob_t)*2):0,hor=(RH>>1)+bob+(LS?Math.round((mv?Math.sin(this.t*21)*.8:0)+Math.sin(this.t*47)*jolt*7)-Math.round(RH*.12):0),bg=BGS[p.torch||zf?1:0];
     const R=zf?zf.R:p.torch?11:7,fd=p.floor?.8:1,dx_=Math.cos(ang),dy_=Math.sin(ang),plx=-dy_*K,ply=dx_*K;zb.fill(99);const pz=p.z||0,hg=L.hgt||1;this.labels=[];   // hg — высота потолка (1 = как раньше)
     // ПРЫЖОК: камера на высоте .5+pz над полом (и .5-pz под потолком) — фон и пол считаем с той же высотой, что и стены/спрайты
     {const hb=(RH+8)>>1,kf=1+2*pz,kc=Math.max(.15,1-2*pz);
@@ -1337,19 +1350,28 @@ class Game{
     let CR=1,CG=1,CB=1;   // цвет, которым «стена без своего цвета» пишет chR/chG/chB (1 = нейтральный; в финале — красные обои)
     const surf=(T,C,y0,y1,zh,sg)=>{for(let y=y0;y<y1;y++){const dy=(y-hor)*sg,bv=ROWBG[y];if(!(bv>=1))continue;const d=PROJ*zh/dy,   // пол (sg=1) и потолок (sg=-1) — одна и та же проекция
       rx0=cx+(dx_-plx)*d,ry0=cy+(dy_-ply)*d,sx=2*plx*d/RW,sy=2*ply*d/RW;
-      for(let c=0;c<RW;c++){const fx=rx0+sx*c,fy=ry0+sy*c,ti=(((fy*.5*TS)|0)&(TS-1))*TS+(((fx*.5*TS)|0)&(TS-1)),j=y*RW+c;buf[j]=bv*T[ti];
+      for(let c=0;c<RW;c++){const fx=rx0+sx*c,fy=ry0+sy*c,ti=(((fy*.5*TS)|0)&(TS-1))*TS+(((fx*.5*TS)|0)&(TS-1)),j=y*RW+c;buf[j]=bv*T[ti]*(L.cabin?.65:1);
         if(C){chR[j]=C.r[ti]*CS;chG[j]=C.g[ti]*CS;chB[j]=C.b[ti]*CS}}}};
     const tex=(c,top,h,tu,key,gg,k)=>{const T=TEX[key],C=cc?TEXC[key]:null,a=Math.max(0,top),b=Math.min(RH,top+h);   // вертикальная колонка стены из текстуры
       for(let y=a;y<b;y++){const ti=((((y-top)*TS/h)|0)&(TS-1))*TS+tu,j=y*RW+c;buf[j]=Math.min(255,gg*k*T[ti]);if(C){chR[j]=C.r[ti]*CS*CR;chG[j]=C.g[ti]*CS*CG;chB[j]=C.b[ti]*CS*CB}else if(cc){chR[j]=CR;chG[j]=CG;chB[j]=CB}}};
     const cab=!!L.cabin,kF=cab&&TEX.lfloor?"lfloor":"floor",kC=cab&&TEX.lceil?"lceil":"ceil";   // кабина лифта — свои пол/потолок
     if(TEX[kC]&&SET.ceil)surf(TEX[kC],cc?TEXC[kC]:null,0,hor-1,hg-.5-pz,-1);
     if(TEX[kF])surf(TEX[kF],cc?TEXC[kF]:null,hor+1,RH,.5+pz,1);
+    if(LS)for(let y=Math.max(0,hor+1);y<RH;y++){const d=PROJ*(.5+pz)/(y-hor),rx=cx+(dx_-plx)*d,ry=cy+(dy_-ply)*d,sx=2*plx*d/RW,sy=2*ply*d/RW;   // трещины лежат на самом полу и растут с ударами
+      for(let c=0;c<RW;c++){const u=((rx+sx*c-19)*64)|0,v=((ry+sy*c-19)*64)|0;if(u<0||v<0||u>127||v>127)continue;const m=CRACKM[v*128+u];if(m&&m<=LS.cracks+1)buf[y*RW+c]*=.12}}
     const vl=(c,top,h,v)=>{const a=Math.max(0,top),b=Math.min(RH,top+h);for(let y=a;y<b;y++){const j=y*RW+c;buf[j]=v;if(cc){chR[j]=CR;chG[j]=CG;chB[j]=CB}}};
     for(let c=0;c<RW;c++){const cm=2*c/RW-1,[perp,t,wx,side,mx,my]=this.cast(cx,cy,dx_+plx*cm,dy_+ply*cm);zb[c]=perp;const f=1-perp/R;if(f<=0)continue;
-      const g=255*Math.pow(f,1.25)*(side?.78:1)*fd,h=Math.floor(PROJ*hg/Math.max(perp,.05)),top=hor-Math.floor(PROJ*(hg-.5)/Math.max(perp,.05))+(pz?Math.floor(pz*PROJ/Math.max(perp,.05)):0),gg=g*VAR[((zf?mx%FIN.P:mx)*31+my*17+Math.floor(wx*12))&255];
+      const g=255*Math.pow(f,1.25)*(side?.78:1)*fd*(L.cabin?.5:1),h=Math.floor(PROJ*hg/Math.max(perp,.05)),top=hor-Math.floor(PROJ*(hg-.5)/Math.max(perp,.05))+(pz?Math.floor(pz*PROJ/Math.max(perp,.05)):0),gg=g*VAR[((zf?mx%FIN.P:mx)*31+my*17+Math.floor(wx*12))&255];
       const eg=t===1&&EGG.on&&L.easter&&L.easter.f===p.floor&&mx===L.easter.mx&&my===L.easter.my;   // эта колонка — стена с пасхалкой?
       const tk=cab?(t===1?"lwall":t===3?"ldoor":t===8?"lpanel":TK[t]):(t===1?"wall":TK[t]);if(lk&&lk.w&&t===1){CR=lk.w[0];CG=lk.w[1];CB=lk.w[2]}else{CR=CG=CB=1}   // 1 стена, 2 шкаф, 3 дверь, 4 ворота, 5 лифт: есть текстура — берём её, нет — процедурная отрисовка ниже
-      if(tk&&TEX[tk]){tex(c,top,h,((wx*TS)|0)&(TS-1),tk,gg,t===1?1:2);
+      if(LS&&t===3){const du=cl((cx+(dx_+plx*cm)*perp-19)/2,0,.999),op=LS.jam?LS.jh/LF.jam:LS.end!=null?Math.min(1,LS.end/LF.fade):0,gap=op*.36;
+        if(Math.abs(du-.5)<gap)vl(c,top,h,Math.min(255,gg*.08+op*120));   // щель между створками
+        else{const su=du<.5?du+gap:du-gap;tex(c,top,h,(su*TS)|0,"ldoor",gg,2);
+          if(su>.3&&su<.7){const wt=top+Math.floor(h*.16),wb=top+Math.floor(h*.56),edge=su<.315||su>.685||Math.abs(su-.5)<.008;
+            vl(c,wt-2,2,gg*1.3);vl(c,wb,2,gg*1.3);
+            for(let y=Math.max(0,wt);y<Math.min(RH,wb);y++){const q=(((y-top)/h*2.2-LS.anim)%1+1)%1,cable=Math.abs(su-.38)<.008||Math.abs(su-.62)<.008,j=y*RW+c;   // перекрытия едут вниз = кабина идёт вверх
+              buf[j]=Math.min(255,edge?gg*1.2:q<.1?gg*1.5:q<.16?gg*.6:cable?gg*.55:gg*.07);if(cc){chR[j]=chG[j]=chB[j]=1}}}}}
+      else if(tk&&TEX[tk]){tex(c,top,h,((wx*TS)|0)&(TS-1),tk,gg,t===1?1:2);
         if(t===3&&L.wedge.has(p.floor+":"+mx+":"+my))vl(c,top+Math.floor(h*.62),Math.max(1,Math.floor(h*.07)),Math.min(255,gg*1.4))}
       else if(t===1){vl(c,top,h,Math.min(255,gg));const bh=Math.max(1,Math.floor(h/11)),c2=gg*.42;vl(c,top+h-bh,bh,c2);vl(c,top,Math.max(1,Math.floor(h/28)),c2)}
       else if(t===2){let v=Math.min(255,gg*1.18*(Math.floor(wx*36)&1?.86:1));if(wx>.485&&wx<.515)v=gg*.1;else if(wx<.05||wx>.95)v=gg*.5;vl(c,top,h,v);const c2=gg*.3;
@@ -1369,16 +1391,16 @@ class Game{
         if(ncx===L.easter.cx&&ncy===L.easter.cy)eggCol(c,top,h,wx,(side===0&&rdx<0)||(side===1&&rdy>0),gg)}}
     CR=CG=CB=1;const eyes=[],light=this.light;
     for(const[lx,ly]of L.floors[p.floor].lamps){const sx=lx-cx,sy=ly-cy,d=sx*dx_+sy*dy_;if(d<.3||d>14)continue;const lat=-sx*dy_+sy*dx_,scx=RW/2*(1+lat/(d*K)),
-      wl=Math.max(2,Math.floor(PROJ*.55/d)),hl=Math.max(1,Math.floor(PROJ*.14/d)),ys=hor-Math.floor(PROJ*(hg-.5-pz)/d),v=Math.min(255,255*light*Math.min(1,1.4-d/12));if(v<=4)continue;
+      wl=Math.max(2,Math.floor(PROJ*(L.cabin?.22:.55)/d)),hl=Math.max(1,Math.floor(PROJ*.14/d)),ys=hor-Math.floor(PROJ*(hg-.5-pz)/d),v=Math.min(255,(L.cabin?170:255)*light*Math.min(1,1.4-d/12));if(v<=4)continue;
       const x0=Math.floor(scx-wl/2);for(let c=Math.max(0,x0);c<Math.min(RW,x0+wl);c++)if(d<zb[c])vl(c,ys,hl,v)}
     const items=L.floors[p.floor].stands.map(n=>[(n.x-cx)*dx_+(n.y-cy)*dy_,"stand",n]);const st=L.stairs;items.push([(st.x-cx)*dx_+(st.y-cy)*dy_,"stairs",st]);
     for(const m of this.monsters)if(m.floor===p.floor)items.push([(m.x-cx)*dx_+(m.y-cy)*dy_,"mon",m]);
     {const FL=L.floors[p.floor];
       for(const[x,y]of L.doors[p.floor])if(FL.grid[y][x]===6)items.push([(x+.5-cx)*dx_+(y+.5-cy)*dy_,"door",{x:x+.5,y:y+.5}]);
       for(const h of FL.haz)items.push([(h.x-cx)*dx_+(h.y-cy)*dy_,h.t==="b"?"trap":"glass",h]);
-      if(L.crack)items.push([(L.crack.x-cx)*dx_+(L.crack.y-cy)*dy_,"crack",L.crack]);
+      if(L.crack&&!L.cabin)items.push([(L.crack.x-cx)*dx_+(L.crack.y-cy)*dy_,"crack",L.crack]);
       for(const o of L.items||[])items.push([(o.x-cx)*dx_+(o.y-cy)*dy_,o.k,o]);   // винтовка у стены
-      if(L.cabin&&this.lift&&this.lift.hand>0)items.push([(L.crack.x-cx)*dx_+(L.crack.y-cy)*dy_-.02,"hand",{x:L.crack.x,y:L.crack.y,z:.35*(1-this.lift.hand/LF.handWin)}]);   // рука: поднимается из трещины 0→.35 за handWin
+      if(L.cabin&&this.lift&&this.lift.hand>0)items.push([(L.crack.x-cx)*dx_+(L.crack.y-cy)*dy_-.02,"hand",{x:L.crack.x,y:L.crack.y,z:Math.min(1,.25+2*(1-this.lift.hand/LF.handWin))}]);   // рука: поднимается из трещины 0→.35 за handWin
       for(const w of this.wires)if(w.f===p.floor)items.push([(w.x-cx)*dx_+(w.y-cy)*dy_,"wire",w]);for(const d of this.drops)if(d.f===p.floor)items.push([(d.x-cx)*dx_+(d.y-cy)*dy_,"drop",d]);for(const mk of this.marks)if(mk.f===p.floor)items.push([(mk.x-cx)*dx_+(mk.y-cy)*dy_,"mark",mk]);
       if(zf)for(const o of zf.obs)if(!o.gone)items.push([(o.x-cx)*dx_+(o.y-cy)*dy_,o.k,o]);
       const gh=this.ghost;if(gh&&gh.f===p.floor)items.push([(gh.x-cx)*dx_+(gh.y-cy)*dy_,"ghost",gh])}
@@ -1388,7 +1410,7 @@ class Game{
       const[wu,hu,sp]=DECAL[k]||(k==="stand"?[.5,.36,SPR_STAND]:k==="stairs"?[.62,.92,SPR_STAIRS[p.floor]]:k==="ply"?[SPR_PLY.wu,SPR_PLY.hu,SPR_PLY]:[SPR_MONS[o.type].wu,SPR_MONS[o.type].hu,SPR_MONS[o.type]]);
       let sw=Math.floor(PROJ*wu/d),sh=Math.floor(PROJ*hu/d);if(k==="mark"){sw=Math.max(sw,6);sh=Math.max(sh,12)}   // вдали метка не исчезает
       if(sw<1||sh<1||sh>900)continue;
-      const fy0=hor+Math.floor(PROJ*(.5+pz)/d),bot=k==="hand"?fy0+sh-Math.floor(PROJ*o.z/d):hor+Math.floor(PROJ*(.5+pz-(k==="ply"?o.z:0))/d),yc=k==="hand"?Math.min(RH,fy0):RH,top=bot-sh,x0=Math.floor(scx-sw/2),c0=Math.max(0,x0),c1=Math.min(RW,x0+sw);if(c0>=c1)continue;
+      const fy0=hor+Math.floor(PROJ*(.5+pz)/d),bot=k==="hand"?Math.min(RH,fy0)+Math.floor(sh*(1-o.z)):hor+Math.floor(PROJ*(.5+pz-(k==="ply"?o.z:0))/d),yc=k==="hand"?Math.min(RH,fy0):RH,top=bot-sh,x0=Math.floor(scx-sw/2),c0=Math.max(0,x0),c1=Math.min(RW,x0+sw);if(c0>=c1)continue;
       if((k==="mon"||k==="ghost")&&sp.ey&&!(o.freeze>0)&&!(o.stun>0)&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])eyes.push([scx,top+sh*sp.ey,sw,sh,d]);
       let br=k==="mon"||k==="ghost"?1:Math.floor(255*Math.pow(Math.max(0,1-d/R),1.25)*.9)/255;if(k==="trap")br*=.5;if(k==="mark"){if(scx>=0&&scx<RW)this.labels.push([scx*W/RW,Math.max(22,top*H/RH-12),"#"+o.n,Math.min(d,6)]);mks.push([sp,x0,c0,c1,top,sw,sh]);continue}
       if(k==="ply"){if(o.torch)br=Math.max(br,.75*Math.max(0,1-d/12));br=Math.min(1,br+.1);if(scx>=0&&scx<RW&&d<zb[Math.floor(scx)]&&d<13)this.labels.push([scx*W/RW,top*H/RH-14,o.n,d])}
@@ -1998,7 +2020,8 @@ const SET_UI=[
     ["r","grain","set.grain",0,1.5,.05,pc],
     ["r","strobe","set.strobe",0,1,.05,pc],
     ["c","mono","set.mono"],
-    ["c","ceil","set.ceil"]]],
+    ["c","ceil","set.ceil"],
+    ["c","chat","set.chat"]]],
   ["set.h.touch",[
     ["c","sprintHold","set.sprintHold"],
     ["r","btnS","set.btnS",.7,1.3,.05,pc],
@@ -2016,7 +2039,7 @@ const KLAB={use:"kb.use",torch:"kb.torch",cracker:"kb.cracker",item:"kb.item",cy
 const KN={ShiftLeft:"Shift",ShiftRight:"key.shiftr",ControlLeft:"Ctrl",ControlRight:"key.ctrlr",AltLeft:"Alt",AltRight:"key.altr",CapsLock:"Caps Lock"};
 const kname=c=>t(KN[c]||c.replace(/^(Key|Digit)/,""));
 const RESV=/^(Escape|Space|Enter|NumpadEnter|Tab|Backspace|F\d+|KeyW|KeyA|KeyS|KeyD|Arrow\w+|Digit[1-5]|Numpad[1-4]|Meta\w*|ContextMenu)$/;
-const SET_FB={"set.mono":"Чёрно-белый стиль","set.ceil":"Текстура потолка"};   // запасные подписи, пока нет ключей в lang.js
+const SET_FB={"set.mono":"Чёрно-белый стиль","set.ceil":"Текстура потолка","set.chat":"Чат"};   // запасные подписи, пока нет ключей в lang.js
 const tf=k=>{let s;try{s=t(k)}catch(e){}return s&&s!==k?s:(SET_FB[k]||k)};
 function mk(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function setBind(a,code){const cur=SET.keys[a]||DEFK[a];
@@ -2039,8 +2062,8 @@ function buildSet(){const box=$el("set-body");if(!box)return;box.textContent="";
       const k=r[1],row=mk("div","set-row"),lb=mk("span","set-l",tf(r[2]));
       if(ty==="r"){const val=mk("span","set-v",r[6](SET[k])),inp=document.createElement("input");inp.type="range";inp.min=r[3];inp.max=r[4];inp.step=r[5];inp.value=SET[k];
         inp.addEventListener("input",()=>{SET[k]=+inp.value;val.textContent=r[6](SET[k]);commit()});row.append(lb,val,inp)}
-      else if(ty==="c"){const inp=document.createElement("input");inp.type="checkbox";inp.checked=!!SET[k];
-        inp.addEventListener("change",()=>{SET[k]=inp.checked;commit()});row.classList.add("set-chk");row.append(lb,inp)}
+      else if(ty==="c"){const inp=document.createElement("input");inp.type="checkbox";inp.checked=k==="chat"?!!(window.NET&&NET.chat&&NET.chat.enabled()):!!SET[k];
+        inp.addEventListener("change",()=>{if(k==="chat"){if(window.NET&&NET.setChat)NET.setChat(inp.checked);return}SET[k]=inp.checked;commit()});row.classList.add("set-chk");row.append(lb,inp)}
       else{const sl=document.createElement("select");for(const[v,n]of r[3]){const o=document.createElement("option");o.value=v;o.textContent=t(n);sl.appendChild(o)}
         sl.value=String(SET[k]);sl.addEventListener("change",()=>{SET[k]=+sl.value;commit()});row.append(lb,sl)}
       box.appendChild(row)}}
