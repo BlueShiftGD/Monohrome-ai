@@ -523,10 +523,21 @@ const SPR_LOCUST=sprite(80,330,(g,w,h)=>{poly(g,[[.5,0],[.75,.05],[.88,.14],[.82
   g.beginPath();g.ellipse(w*.5,h*.12,w*.05,h*.012,0,0,7);g.fill()});
 Object.assign(SPR_LOCUST,{wu:.36,hu:1.12});
 const SPR_MONS=[SPR_MON,SPR_BOILED,SPR_LOCUST];
-const SPR_PLY=sprite(60,220,(g,w,h)=>{g.fillStyle="#b4b4b4";g.beginPath();g.ellipse(w*.5,h*.09,w*.2,h*.07,0,0,7);g.fill();
-  poly(g,[[.3,.17],[.7,.17],[.8,.52],[.7,.54],[.66,.36],[.64,.98],[.53,.98],[.5,.62],[.47,.98],[.36,.98],[.34,.36],[.3,.54],[.2,.52]],w,h,"#8c8c8c");
-  g.fillStyle="#000";for(const d of[-1,1]){g.beginPath();g.ellipse(w*(.5+d*.08),h*.085,w*.025,h*.012,0,0,7);g.fill()}});
-Object.assign(SPR_PLY,{wu:.38,hu:.82});
+// Скины игроков в мультиплеере. 0 — новый стандартный вид (player.png по-прежнему подменяет именно его).
+function skinSprite(kind){return Object.assign(sprite(120,440,(g,w,h)=>{
+  const R=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(x*w,y*h,a*w,b*h)},E=(x,y,a,b,c)=>{g.fillStyle=c;g.beginPath();g.ellipse(x*w,y*h,a*w,b*h,0,0,7);g.fill()},P=(p,c)=>poly(g,p,w,h,c);
+  const C=[["#8a8a8a","#5c5c5c","#2a2a2a"],["#3c3c3c","#2b2b2b","#141414"],["#c8c8c8","#b0b0b0","#3a3a3a"],["#dedede","#4a4a4a","#202020"],["#a6a6a6","#a6a6a6","#262626"]][kind],[top,leg,boot]=C;
+  P([[.3,.55],[.49,.55],[.47,.94],[.33,.94]],leg);P([[.51,.55],[.7,.55],[.67,.94],[.53,.94]],leg);R(.29,.93,.19,.07,boot);R(.52,.93,.19,.07,boot);   // ноги и ботинки
+  P([[.24,.19],[.11,.24],[.05,.52],[.15,.53],[.26,.3]],top);P([[.76,.19],[.89,.24],[.95,.52],[.85,.53],[.74,.3]],top);E(.1,.545,.06,.022,boot);E(.9,.545,.06,.022,boot);   // руки
+  P([[.24,.18],[.76,.18],[.72,.56],[.28,.56]],top);R(.43,.15,.14,.04,"#777");E(.5,.095,.19,.065,"#b8b8b8");   // торс, шея, голова
+  for(const d of[-1,1])E(.5+d*.075,.09,.028,.011,"#101010");R(.45,.128,.1,.006,"#404040");
+  if(kind===0){P([[.3,.06],[.34,.015],[.66,.015],[.7,.06]],"#e0e0e0");R(.25,.055,.5,.014,"#cfcfcf");R(.44,.025,.12,.022,"#fff");R(.3,.19,.07,.36,"#333");R(.63,.19,.07,.36,"#333");R(.28,.4,.44,.035,"#e8e8e8")}
+  if(kind===1){P([[.3,.065],[.33,.02],[.67,.02],[.7,.065]],"#222");R(.3,.06,.4,.016,"#0c0c0c");P([[.3,.22],[.7,.22],[.68,.45],[.32,.45]],"#1a1a1a");R(.56,.25,.1,.03,"#d0d0d0");R(.28,.51,.44,.03,"#0e0e0e");R(.45,.51,.1,.03,"#999")}
+  if(kind===2){E(.5,.09,.27,.092,"#bdbdbd");E(.5,.095,.19,.052,"#151515");for(const d of[-1,1])E(.5+d*.08,.088,.055,.02,"#d8d8d8");E(.5,.137,.08,.025,"#5a5a5a");R(.3,.3,.4,.012,"#777");R(.49,.19,.02,.36,"#777");R(.27,.52,.46,.03,"#555")}
+  if(kind===3){P([[.24,.2],[.45,.2],[.47,.72],[.2,.72]],"#dedede");P([[.55,.2],[.76,.2],[.8,.72],[.53,.72]],"#dedede");R(.45,.19,.1,.33,"#555");R(.48,.2,.04,.24,"#222");E(.5,.04,.2,.035,"#777");for(const d of[-1,1]){g.strokeStyle="#111";g.lineWidth=3;g.strokeRect((.5+d*.08-.055)*w,.075*h,.11*w,.03*h)}}
+  if(kind===4){for(let y=.21;y<.55;y+=.055)R(.26,y,.48,.022,"#333");for(let y=.6;y<.92;y+=.06){R(.32,y,.16,.024,"#333");R(.52,y,.16,.024,"#333")}E(.5,.045,.18,.028,"#555");R(.38,.25,.24,.05,"#e8e8e8");R(.41,.268,.18,.012,"#111")}
+}),{wu:.4,hu:.84})}
+const SPR_PLY=skinSprite(0),SKINS=[SPR_PLY,skinSprite(1),skinSprite(2),skinSprite(3),skinSprite(4)];
 const SPR_STAND=sprite(80,70,(g,w,h)=>{g.fillStyle="#969696";g.fillRect(0,0,w,h);g.fillStyle="#cdcdcd";g.fillRect(0,0,w,6);
   g.lineWidth=3;g.strokeStyle="#3c3c3c";g.strokeRect(1.5,1.5,w-3,h-3);
   for(let i=0;i<2;i++){const y=10+i*30;g.fillStyle="#6e6e6e";g.fillRect(7,y,w-14,24);g.lineWidth=2;g.strokeStyle="#282828";g.strokeRect(8,y+1,w-16,22);
@@ -760,10 +771,13 @@ const FIN={
   bump:.55, pulse:[78,115]           // оглушение от удара, сек · когда звучит пульс
 };
 // ЛИФТ (акт 2, только одиночная). Числа — только здесь.
-const LF={top:10,spd:.04,win:5,fade:1.2,pmax:60,   // верхний этаж · этажей/с · окно стоп-крана, с · затемнение в конце, с · питание = 100% (=60 с хода)
-  drain:1,reload:30,under:[26,34],underShot:30,hand:[40,60],handWin:2.5,hold:1.5,jam:3,back:.5,drop:3,fall:.4,hit:.5,face:.61};
-// drain — питание/с при движении · reload — перезарядка автомата · under — период ударов снизу · underShot — таймер после выстрела · hand — пауза между руками · handWin — окно руки
-// hold — удержание E у щитка · jam — удержание E при заклинивании · back — откат этажа за удар · drop — провал · fall — чёрный экран · hit — красная вспышка · face — полуугол к щитку (35°)
+const LF={top:10,spd:.04,win:5,fade:1.2,pmax:100,   // верхний этаж · этажей/с · окно стоп-крана, с · затемнение в конце, с · питание, %
+  drain:.7,refill:50,shotCost:8,doorCost:6,reload:10,handWin:3,doorHold:2,hold:3,jam:3,back:.5,drop:3,fall:.4,hit:.5,face:.61,first:8,
+  // этапы по этажам (0–3, 4–6, 7–9): пауза между угрозами и время на реакцию. Угроза всегда одна: две сразу не приходят.
+  st:[{gap:[18,24],types:["under"],under:4.5,door:5,hand:3},
+      {gap:[13,18],types:["under","door"],under:4,door:5,hand:3},
+      {gap:[9,13],types:["under","door","hand"],under:3,door:4,hand:2.5}]};
+// drain — питание/с в пути · refill — сколько даёт щиток за одно удержание hold · shotCost — цена выстрела · doorCost — питание/с при удержании двери doorHold секунд
 const tfin=(k,d)=>{let s;try{s=t(k)}catch(e){}return s&&s!==k?s:d};   // текст из lang.js (ключи fin.*), иначе встроенный русский
 // Монолог героя: [с, по, [[ключ, текст], ...]]. Время каждой реплики пропорционально её длине.
 const FSAY=[
@@ -903,7 +917,7 @@ class Game{
     else if(ITEMS[k]&&own){this.dropped=null;this.give(k,k==="flash"?3:k==="lockpick"?2:1);this.notify(t("take.item",{n:ITEMS[k].n,d:ITEMS[k].d})+(this.dropped?" "+t("n.pack.drop",{n:this.dropped}):""),4.5)}}
   close(){this.mode="play";this.ui_stand=null;this.grab(true)}
   readNote(k){this.noteDoc=k;this.modePrev=this.mode;this.mode="note";if(k==="note.act")this.questStage=Math.max(this.questStage|0,2);this.grab(false)}   // читаем записку; акт дефектовки открывает цели лифта
-  closeNote(){this.mode=this.modePrev||"play";this.noteDoc=null;this.grab(this.mode==="play")}
+  closeNote(){this.mode=this.modePrev||"play";this.noteDoc=null;this.grab(this.live)}
   drawNote(){const d=this.noteDoc;ctx.fillStyle="rgba(0,0,0,.82)";ctx.fillRect(0,0,W,H);
     const pn=rect(W/2-280,H/2-292,560,584);box(pn,"#1a1a1a","#c8c8c8",3);
     T(t(d+".title"),F(24,1),W/2,pn.y+38,"#f0f0f0",1);
@@ -1265,29 +1279,35 @@ class Game{
   lift_begin(){if(this.mp)return;this.route="lift";this.level=makeLiftLevel(this.D);this.reset_player();this.monsters=[];
     this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;this.lift_ready=false;   // хвосты лабиринта
     this.light=.9;this.fstate="normal";this.strobe=0;this.flash_t=0;this.sane=1;this.touch.lift=true;this.winTxt=null;
-    this.setStage("lift");this.mode="lift";this.lift={floor:0,cracks:0,reload:0,power:LF.pmax,hand:0,handIn:rnd(LF.hand[0],LF.hand[1]),under:rnd(LF.under[0],LF.under[1]),jam:false,t:0,win:null,end:null,hold:0,jh:0,fall:0,hit:0,gun:false,anim:0};
+    this.setStage("lift");this.mode="lift";this.lift={floor:0,cracks:0,reload:0,power:LF.pmax,hand:0,th:null,gap:LF.first,jam:false,t:0,win:null,end:null,hold:0,jh:0,fall:0,hit:0,gun:false,anim:0};
     this.touch.gun=false;this.notify(tfin("lift.n.hint","ПОДБЕРИ ВИНТОВКУ У ЮЖНОЙ СТЕНЫ"),6)}   // gun — винтовка подобрана; reload — сек до готовности; handIn — до следующей руки; under — до удара снизу; win — окно стоп-крана; end — затемнение; hold/jh — удержание; fall — чёрный экран; hit — вспышка
   lift_facing(){return Math.abs(angD(this.player.angle,Math.PI))<LF.face}   // лицом к западной стене (щиток), ±35°
+  lift_door(){return Math.abs(angD(this.player.angle,-Math.PI/2))<LF.face}   // лицом к двери (север)
   lift_gun(){const p=this.player,o=(this.level.items||[]).find(i=>i.k==="gun");if(!o)return null;const dx=o.x-p.x,dy=o.y-p.y;
     return hyp(dx,dy)<=1.3&&Math.abs(angD(Math.atan2(dy,dx),p.angle))<.8?o:null}   // винтовка рядом (≤1.3) и перед глазами (±45°)
   lift_pick(){const S=this.lift,o=this.lift_gun();if(!o){this.notify(tfin("lift.n.needgun","НУЖНА ВИНТОВКА"),2);return}
-    this.level.items=this.level.items.filter(i=>i!==o);S.gun=true;blip("open",1,0);this.notify(tfin("lift.n.gun","ВИНТОВКА ПОДОБРАНА"),2.5)}
+    this.level.items=this.level.items.filter(i=>i!==o);S.gun=true;this.msg_t=0;blip("open",1,0);this.readNote("lift.note")}   // к прикладу привязана записка; угрозы начинаются после неё
   lift_e(){const S=this.lift;if(this.mode!=="lift"||!S||S.end!=null)return;
     if(S.floor>=LF.top){this.lift_stop();return}   // наверху E = стоп-кран, как раньше
     if(!S.gun){this.lift_pick();return}   // 1) винтовки нет — подобрать (или «нужна винтовка»)
-    if(S.power<LF.pmax&&this.lift_facing())return;   // 2) у щитка E — удержание, его считает update_lift
+    if((S.power<LF.pmax&&this.lift_facing())||(S.th&&S.th.k==="door"&&this.lift_door()))return;   // 2) щиток и дверь — удержание, считает update_lift
     this.lift_shoot()}   // 3) выстрел
   lift_shoot(){const S=this.lift;if(this.mode!=="lift"||!S||S.end!=null||S.fall>0||S.floor>=LF.top)return;
     if(!S.gun){this.lift_pick();return}   // без винтовки выстрела нет (тач: кнопка «ПОДОБРАТЬ» приходит сюда же)
+    if(S.th&&S.th.k==="door"&&this.lift_door())return;   // у двери кнопка держит створки
     if(S.reload>0){this.notify(tfin("lift.n.reload","ПЕРЕЗАРЯДКА")+" "+Math.ceil(S.reload),1.5);blip("click",.4,0);return}
-    S.reload=LF.reload;S.under=LF.underShot;blip("dash",1,0);blip("boom",.5,0);
-    if(S.hand>0){S.hand=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);this.notify(tfin("lift.n.shot.hand","РУКА ОТБРОШЕНА"),2.5)}else this.notify(tfin("lift.n.shot","ВЫСТРЕЛ"),1.5)}
+    S.reload=LF.reload;S.power=Math.max(0,S.power-LF.shotCost);blip("dash",1,0);blip("boom",.5,0);
+    if(S.th&&S.th.k!=="door"){const k=S.th.k;this.lift_clear();this.notify(k==="hand"?tfin("lift.n.shot.hand","РУКА ОТБРОШЕНА"):tfin("lift.n.shot.under","СКРЕЖЕТ СТИХ"),2.5)}
+    else this.notify(tfin("lift.n.shot","ВЫСТРЕЛ"),1.5)}
+  lift_stage(){const f=this.lift.floor;return LF.st[f<4?0:f<7?1:2]}
+  lift_clear(){const S=this.lift,g=this.lift_stage().gap;S.th=null;S.hand=0;S.gap=rnd(g[0],g[1])}   // угроза снята — пауза до следующей
+  lift_threat(k){const S=this.lift,d=this.lift_stage()[k];S.th={k,t:d,max:d,p:0,s:0};if(k==="hand")S.hand=d*(LF.handWin/d)}
   lift_jump(){const S=this.lift,p=this.player;if(this.mode!=="lift"||!S||S.end!=null||S.fall>0||p.z>0)return;p.vz=2.2;p.z=.001;
-    if(S.hand>0&&S.floor<LF.top){S.hand=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);this.lift_crack(false)}}
+    if(S.th&&S.th.k==="hand"&&S.floor<LF.top){this.lift_clear();this.lift_crack(false)}}
   lift_crack(strike){const S=this.lift;S.cracks++;S.hit=LF.hit;
     if(strike){S.floor=Math.max(0,S.floor-LF.back);blip("boom",.9,0);this.notify(tfin("lift.n.hit","УДАР СНИЗУ"),2)}else blip("step",1,0);
     if(S.cracks>=3)this.lift_fall()}
-  lift_fall(){const S=this.lift;S.cracks=0;S.floor=Math.max(0,S.floor-LF.drop);S.hand=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);S.under=rnd(LF.under[0],LF.under[1]);S.hold=0;S.hit=0;S.fall=LF.fall;
+  lift_fall(){const S=this.lift;S.cracks=0;S.floor=Math.max(0,S.floor-LF.drop);this.lift_clear();S.hold=0;S.hit=0;S.fall=LF.fall;
     blip("boom",1,0);this.notify(tfin("lift.n.fall","ПОЛ ПРОВАЛИЛСЯ"),3);this.kill(null,true)}   // без скримера
   update_lift(dt){const p=this.player,S=this.lift,tc=TOUCH?this.touch:null,bf=tc?Object.values(tc.bf):[],hE=keys.has("KeyE");if(tc)tc.gun=S.gun;
     let turn=mouseTurn(dt)*.0024*SET.sens+((keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0))*2*dt;mouseDX=0;if(tc)turn+=tc.pop()*.005*SET.sens;
@@ -1305,43 +1325,51 @@ class Game{
       if(n>0){const sp=1.2*dt,dx=vx/n*sp,dy=vy/n*sp;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.bob_t+=dt*6}
       p.cam=[p.x,p.y]}
     this.fade=Math.max(0,this.fade-dt/1.4);
-    if(S.floor>=LF.top){S.hand=0;S.hold=0;
+    if(S.floor>=LF.top){S.hand=0;S.th=null;S.hold=0;
       if(S.jam){S.jh=(hE||bf.includes("stop"))?S.jh+dt:Math.max(0,S.jh-dt*2);if(S.jh>=LF.jam){S.jh=0;S.end=0}}
       else{if(S.win==null)S.win=LF.win;S.win-=dt;if(S.win<=0){S.win=null;S.jam=true;S.jh=0;this.notify(tfin("lift.n.jam","ПРОМАХ. ДВЕРИ ЗАКЛИНИЛО"),4);this.kill(null,true)}}
       return}
     if(S.power>0){S.floor=Math.min(LF.top,S.floor+dt*LF.spd);S.power=Math.max(0,S.power-dt*LF.drain)}
     const hp=S.power<LF.pmax&&this.lift_facing()&&(hE||bf.includes("panel"));
-    if(hp){S.hold+=dt;if(S.hold>=LF.hold){S.hold=0;S.power=LF.pmax;blip("open",1,0);this.notify(tfin("lift.n.power","ПИТАНИЕ ВОССТАНОВЛЕНО"),3)}}else S.hold=Math.max(0,S.hold-dt*2);
-    S.under-=dt;if(S.under<=0){S.under=rnd(LF.under[0],LF.under[1]);if(S.cracks<3){this.lift_crack(true);if(this.mode!=="lift"||S.fall>0)return}}
-    if(S.hand>0){S.hand-=dt;if(S.hand<=0){S.hand=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);this.notify(tfin("lift.n.grab","РУКА СХВАТИЛА"),3);this.kill(null,true)}}
-    else{S.handIn-=dt;if(S.handIn<=0){S.hand=LF.handWin;blip("step",1,0)}}}
+    if(hp){S.hold+=dt;if(S.hold>=LF.hold){S.hold=0;S.power=Math.min(LF.pmax,S.power+LF.refill);blip("open",1,0);this.notify(tfin("lift.n.power","ЩИТОК ЩЁЛКНУЛ"),3)}}else S.hold=Math.max(0,S.hold-dt*2);
+    if(!S.gun)return;   // пока нет винтовки и записки — тихо
+    const X=S.th;
+    if(!X){S.gap-=dt;if(S.gap<=0){const ty=this.lift_stage().types,n=S.last,pool=ty.length>1?ty.filter(k=>k!==n):ty;S.last=pool[Math.floor(Math.random()*pool.length)];this.lift_threat(S.last)}return}
+    X.t-=dt;X.s-=dt;if(X.s<=0){X.s=X.k==="door"?.9:.7;blip(X.k==="under"?"trap":X.k==="door"?"door_close":"drawer",1,0)}   // у каждой угрозы свой звук
+    if(X.k==="hand")S.hand=Math.max(.01,X.t/X.max*LF.handWin);
+    if(X.k==="door"){const h=this.lift_door()&&S.power>0&&(hE||bf.includes("shoot")||bf.includes("panel"));
+      if(h){X.p+=dt;S.power=Math.max(0,S.power-dt*LF.doorCost)}else X.p=Math.max(0,X.p-dt);
+      if(X.p>=LF.doorHold){this.lift_clear();blip("door_close",1,0);this.notify(tfin("lift.n.door","ОНО УШЛО"),2.5);return}}
+    if(X.t<=0){const k=X.k;this.lift_clear();
+      if(k==="under")this.lift_crack(true);
+      else{this.notify(k==="door"?tfin("lift.n.in","ДВЕРЬ НЕ УДЕРЖАНА"):tfin("lift.n.grab","РУКА СХВАТИЛА"),3);this.kill(null,true)}}}
   lift_stop(){const S=this.lift;if(this.mode!=="lift"||!S||S.floor<LF.top||S.jam||S.end!=null||S.win==null)return;S.end=0;S.win=null}
   lift_finish(){this.winTxt=tfin("lift.end","СЕКТОР −3. ПРОДОЛЖЕНИЕ СЛЕДУЕТ");this.win_end()}
-  lift_respawn(){const S=this.lift;S.win=null;S.end=null;S.hand=0;S.hold=0;S.jh=0;S.handIn=rnd(LF.hand[0],LF.hand[1]);S.under=rnd(LF.under[0],LF.under[1]);
+  lift_respawn(){const S=this.lift;S.win=null;S.end=null;S.hold=0;S.jh=0;this.lift_clear();
     if(S.floor>=LF.top&&!S.jam)S.win=LF.win;this.mode="lift";this.fade=S.fall>0?1:.8;this.imm=2;this.notify(t("n.respawn"),4)}
-  hud_lift(){const S=this.lift,top=S.floor>=LF.top,bl=top&&Math.floor(this.t*4)%2===0,cx=W/2,pw=cl(S.power/LF.pmax,0,1),
-      bar=(y,v,col)=>{ctx.fillStyle="#1e1e1e";ctx.fillRect(cx-100,y,200,8);ctx.fillStyle=col;ctx.fillRect(cx-100,y,200*cl(v,0,1),8)};
+  hud_lift(){const S=this.lift,top=S.floor>=LF.top,bl=top&&Math.floor(this.t*4)%2===0,cx=W/2,pw=cl(S.power/LF.pmax,0,1),X=S.th,blink=Math.floor(this.t*8)%2===0,
+      bar=(x,y,w,v,col)=>{ctx.fillStyle="#1e1e1e";ctx.fillRect(x,y,w,8);ctx.fillStyle=col;ctx.fillRect(x,y,w*cl(v,0,1),8)};
     if(S.power<=0&&!top){ctx.fillStyle=`rgba(150,0,0,${.12+.1*Math.max(0,Math.sin(this.t*4))})`;ctx.fillRect(0,0,W,H)}   // аварийный свет
-    if(S.power>0&&!top)for(let i=0;i<3;i++){const q=(this.t*1.2+i/3)%1;T("▲",F(26,1),cx+105,115-q*60,"#e6e6e6",1,1-q)}
     if(S.hit>0){ctx.fillStyle=`rgba(140,0,0,${.45*S.hit/LF.hit})`;ctx.fillRect(0,0,W,H)}
     for(let i=0;i<this.maxl;i++)heart(40+i*42,38,30,i<this.lives?"#ebebeb":"#373737");
-    T(String(Math.floor(S.floor)),F(120,1),cx,64,top?(bl?"#ff4a38":"#b81f14"):"#f0f0f0",1);
-    T(tfin("lift.cracks","ТРЕЩИНЫ")+" "+S.cracks+"/3",F(26),cx,146,S.cracks>=2?"#ff9a8a":"#e6e6e6",1);
-    T(tfin("lift.ammo","ПАТРОН")+": "+(S.reload>0?tfin("lift.reload","ПЕРЕЗАРЯДКА")+" "+Math.ceil(S.reload):tfin("lift.ready","ГОТОВ")),F(26),cx,178,S.reload>0?"#9a9a9a":"#e6e6e6",1);
-    T(tfin("lift.power","ПИТАНИЕ")+" "+Math.round(pw*100)+"%",F(26),cx,210,S.power<=0?"#ff6a5a":"#e6e6e6",1);
-    bar(226,pw,pw<.25?"#ff6a5a":"#dcdcdc");
-    T(tfin("lift.gun","ВИНТОВКА")+": "+(S.gun?tfin("lift.gun.y","ЕСТЬ"):tfin("lift.gun.n","НЕТ")),F(26),cx,256,S.gun?"#e6e6e6":"#ff9a8a",1);
+    ctx.fillStyle="rgba(5,5,5,.82)";ctx.fillRect(20,70,260,252);ctx.fillStyle="#8b0f0f";ctx.fillRect(20,70,4,252);   // панель состояния в стиле меню
+    T(tfin("lift.floor","ЭТАЖ"),F(18),40,92,"#8f8884");T(String(Math.floor(S.floor)).padStart(2,"0"),F(64,1),40,138,top?(bl?"#ff4a38":"#b81f14"):"#d6d0cc");
+    if(S.power>0&&!top)for(let i=0;i<3;i++){const q=(this.t*1.2+i/3)%1;T("▲",F(22,1),150,160-q*55,"#d6d0cc",1,1-q)}
+    T(tfin("lift.cracks","ТРЕЩИНЫ"),F(18),40,188,"#8f8884");for(let i=0;i<3;i++){ctx.fillStyle=i<S.cracks?"#8b0f0f":"#262626";ctx.fillRect(184+i*26,178,20,20)}
+    T(tfin("lift.power","ПИТАНИЕ"),F(18),40,222,"#8f8884");T(Math.round(pw*100)+"%",F(18),222,222,pw<.25?"#ff6a5a":"#d6d0cc");bar(40,236,220,pw,pw<.25?"#ff6a5a":"#d6d0cc");
+    T(tfin("lift.ammo","ПАТРОН"),F(18),40,268,"#8f8884");bar(40,282,220,1-S.reload/LF.reload,S.reload>0?"#6a6a6a":"#d6d0cc");
+    T(tfin("lift.gun","ВИНТОВКА")+": "+(S.gun?tfin("lift.gun.y","ЕСТЬ"):tfin("lift.gun.n","НЕТ")),F(18),40,308,S.gun?"#d6d0cc":"#ff9a8a");
     if(!TOUCH&&!S.gun&&this.lift_gun())T(tfin("lift.take","E — ПОДОБРАТЬ"),F(32,1),cx,H-135,"#f0f0f0",1);
-    if(!top&&S.power<=0)T(tfin(TOUCH?"lift.nopow.t":"lift.nopow","ПИТАНИЯ НЕТ — СМОТРИ НА ЩИТОК И ДЕРЖИ ")+(TOUCH?"":"E"),F(24,1),cx,H-240,"#ff9a8a",1);
-    if(S.hold>0)bar(H/2+60,S.hold/LF.hold,"#f0f0f0");
-    if(S.hand>0){T(tfin("lift.hand","РУКА!")+" "+(S.gun?(TOUCH?tfin("lift.hand.t","ВЫСТРЕЛ / ПРЫЖОК"):tfin("lift.hand.k","E — ВЫСТРЕЛ · ПРОБЕЛ — ПРЫЖОК")):(TOUCH?tfin("lift.hand.jt","ПРЫЖОК"):tfin("lift.hand.j","ПРОБЕЛ — ПРЫЖОК"))),F(44,1),cx,H/2-70,Math.floor(this.t*8)%2===0?"#ff4a38":"#ffb0a5",1);bar(H/2-30,S.hand/LF.handWin,"#ff4a38")}
+    if(S.hold>0)bar(cx-100,H/2+60,200,S.hold/LF.hold,"#f0f0f0");
+    if(X&&!top){T(X.k==="under"?tfin("lift.w.under","СКРЕЖЕТ ПОД ПОЛОМ"):X.k==="door"?tfin("lift.w.door","СТУК В ДВЕРЬ"):tfin("lift.w.hand","ШОРОХ В ТРЕЩИНЕ"),F(30,1),cx,H-150,blink?"#ff4a38":"#ffb0a5",1);
+      bar(cx-120,H-122,240,X.t/X.max,"#8b0f0f");if(X.p>0)bar(cx-100,H/2+60,200,X.p/LF.doorHold,"#f0f0f0")}
     if(top&&S.end==null){
-      if(S.jam){T(tfin("lift.jam","ДВЕРИ ЗАКЛИНИЛО — ДЕРЖИ")+(TOUCH?"":" E"),F(40,1),cx,H-150,bl?"#ff4a38":"#ffb0a5",1);bar(H-100,S.jh/LF.jam,"#ffb0a5")}
+      if(S.jam){T(tfin("lift.jam","ДВЕРИ ЗАКЛИНИЛО — ДЕРЖИ")+(TOUCH?"":" E"),F(40,1),cx,H-150,bl?"#ff4a38":"#ffb0a5",1);bar(cx-100,H-120,200,S.jh/LF.jam,"#ffb0a5")}
       else if(S.win!=null)T(tfin("lift.stop","СТОП-КРАН")+(TOUCH?"":" — E")+"  "+Math.max(0,S.win).toFixed(1),F(40,1),cx,H-150,bl?"#ff4a38":"#ffb0a5",1)}
-    if(this.msg_t>0)T(this.msg,F(22),cx,H-90,"#ebebeb",1,Math.min(1,this.msg_t));
+    if(this.msg_t>0)T(this.msg,F(22),cx,H-80,"#ebebeb",1,Math.min(1,this.msg_t));
     if(!TOUCH&&this.mode==="lift"&&!locked)T(t("hud.click"),F(22),cx,H-195,"#a0a0a0",1)}
   // ---- рендер мира
-  render_world(){const p=this.player,L=this.level,[cx0,cy0]=p.cam,zf=this.fin,sk=zf?zf.shake:0,LS=L.cabin?this.lift:null,mv=LS&&LS.power>0&&LS.floor<LF.top,jolt=LS?LS.hit/LF.hit:0,cs=LS?(mv?.07:0)+jolt*.9:sk,cx=cx0+(cs?(Math.random()-.5)*.06*cs:0),cy=cy0+(cs?(Math.random()-.5)*.06*cs:0),ang=p.angle+this.wob(),bob=p.moving&&!p.hidden?Math.trunc(Math.sin(p.bob_t)*2):0,hor=(RH>>1)+bob+(LS?Math.round((mv?Math.sin(this.t*21)*.8:0)+Math.sin(this.t*47)*jolt*7)-Math.round(RH*.12):0),bg=BGS[p.torch||zf?1:0];
+  render_world(){const p=this.player,L=this.level,[cx0,cy0]=p.cam,zf=this.fin,sk=zf?zf.shake:0,LS=L.cabin?this.lift:null,mv=LS&&LS.power>0&&LS.floor<LF.top,jolt=LS?Math.max(LS.hit/LF.hit,LS.th&&LS.th.k==="under"?.22:0):0,cs=LS?(mv?.07:0)+jolt*.9:sk,cx=cx0+(cs?(Math.random()-.5)*.06*cs:0),cy=cy0+(cs?(Math.random()-.5)*.06*cs:0),ang=p.angle+this.wob(),bob=p.moving&&!p.hidden?Math.trunc(Math.sin(p.bob_t)*2):0,hor=(RH>>1)+bob+(LS?Math.round((mv?Math.sin(this.t*21)*.8:0)+Math.sin(this.t*47)*jolt*7)-Math.round(RH*.12):0),bg=BGS[p.torch||zf?1:0];
     const R=zf?zf.R:p.torch?11:7,fd=p.floor?.8:1,dx_=Math.cos(ang),dy_=Math.sin(ang),plx=-dy_*K,ply=dx_*K;zb.fill(99);const pz=p.z||0,hg=L.hgt||1;this.labels=[];   // hg — высота потолка (1 = как раньше)
     // ПРЫЖОК: камера на высоте .5+pz над полом (и .5-pz под потолком) — фон и пол считаем с той же высотой, что и стены/спрайты
     {const hb=(RH+8)>>1,kf=1+2*pz,kc=Math.max(.15,1-2*pz);
@@ -1367,10 +1395,13 @@ class Game{
       if(LS&&t===3){const du=cl((cx+(dx_+plx*cm)*perp-19)/2,0,.999),op=LS.jam?LS.jh/LF.jam:LS.end!=null?Math.min(1,LS.end/LF.fade):0,gap=op*.36;
         if(Math.abs(du-.5)<gap)vl(c,top,h,Math.min(255,gg*.08+op*120));   // щель между створками
         else{const su=du<.5?du+gap:du-gap;tex(c,top,h,(su*TS)|0,"ldoor",gg,2);
+          const Q=LS.th&&LS.th.k==="door"?1-LS.th.t/LS.th.max:LS.floor>=LF.top?1:-1;   // гость за стеклом: подходит всё ближе
           if(su>.3&&su<.7){const wt=top+Math.floor(h*.16),wb=top+Math.floor(h*.56),edge=su<.315||su>.685||Math.abs(su-.5)<.008;
             vl(c,wt-2,2,gg*1.3);vl(c,wb,2,gg*1.3);
             for(let y=Math.max(0,wt);y<Math.min(RH,wb);y++){const q=(((y-top)/h*2.2-LS.anim)%1+1)%1,cable=Math.abs(su-.38)<.008||Math.abs(su-.62)<.008,j=y*RW+c;   // перекрытия едут вниз = кабина идёт вверх
-              buf[j]=Math.min(255,edge?gg*1.2:q<.1?gg*1.5:q<.16?gg*.6:cable?gg*.55:gg*.07);if(cc){chR[j]=chG[j]=chB[j]=1}}}}}
+              buf[j]=Math.min(255,edge?gg*1.2:q<.1?gg*1.5:q<.16?gg*.6:cable?gg*.55:gg*.07);if(cc){chR[j]=chG[j]=chB[j]=1}
+              if(Q>=0){const z=.65+.45*Q,fx=(du-.5)/(.09*z),fy=((y-top)/h-.34)/(.1*z),head=fx*fx+fy*fy<1;
+                if(head||(fy>.8&&Math.abs(du-.5)<.14*z))buf[j]=head?(Math.hypot(Math.abs(fx)-.42,fy+.15)<.24||(Math.abs(fx)<.45&&fy>.35&&fy<.7)?0:Math.min(255,gg*1.25)):gg*.16}}}}}
       else if(tk&&TEX[tk]){tex(c,top,h,((wx*TS)|0)&(TS-1),tk,gg,t===1?1:2);
         if(t===3&&L.wedge.has(p.floor+":"+mx+":"+my))vl(c,top+Math.floor(h*.62),Math.max(1,Math.floor(h*.07)),Math.min(255,gg*1.4))}
       else if(t===1){vl(c,top,h,Math.min(255,gg));const bh=Math.max(1,Math.floor(h/11)),c2=gg*.42;vl(c,top+h-bh,bh,c2);vl(c,top,Math.max(1,Math.floor(h/28)),c2)}
@@ -1407,7 +1438,7 @@ class Game{
     if(this.mp)NET.players.forEach(r=>{if(r.seen&&r.m===0&&!r.hidden&&r.floor===p.floor&&r!==this.spec)items.push([(r.x-cx)*dx_+(r.y-cy)*dy_,"ply",r])});items.sort((a,b)=>b[0]-a[0]);
     const mks=[];   // метки рисуем отдельным проходом после затемнения — поверх стен и тьмы
     for(const[d,k,o]of items){if(d<.2||(d>16&&k!=="mark")||(k==="trap"&&d>3.4))continue;if(k==="mark"&&p.hidden)continue;const lat=-(o.x-cx)*dy_+(o.y-cy)*dx_,scx=RW/2*(1+lat/(d*K));
-      const[wu,hu,sp]=DECAL[k]||(k==="stand"?[.5,.36,SPR_STAND]:k==="stairs"?[.62,.92,SPR_STAIRS[p.floor]]:k==="ply"?[SPR_PLY.wu,SPR_PLY.hu,SPR_PLY]:[SPR_MONS[o.type].wu,SPR_MONS[o.type].hu,SPR_MONS[o.type]]);
+      const[wu,hu,sp]=DECAL[k]||(k==="stand"?[.5,.36,SPR_STAND]:k==="stairs"?[.62,.92,SPR_STAIRS[p.floor]]:k==="ply"?[.4,.84,SKINS[o.k]||SPR_PLY]:[SPR_MONS[o.type].wu,SPR_MONS[o.type].hu,SPR_MONS[o.type]]);
       let sw=Math.floor(PROJ*wu/d),sh=Math.floor(PROJ*hu/d);if(k==="mark"){sw=Math.max(sw,6);sh=Math.max(sh,12)}   // вдали метка не исчезает
       if(sw<1||sh<1||sh>900)continue;
       const fy0=hor+Math.floor(PROJ*(.5+pz)/d),bot=k==="hand"?Math.min(RH,fy0)+Math.floor(sh*(1-o.z)):hor+Math.floor(PROJ*(.5+pz-(k==="ply"?o.z:0))/d),yc=k==="hand"?Math.min(RH,fy0):RH,top=bot-sh,x0=Math.floor(scx-sw/2),c0=Math.max(0,x0),c1=Math.min(RW,x0+sw);if(c0>=c1)continue;
@@ -2083,3 +2114,10 @@ function wireSettings(){
   applyAll()}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",wireSettings);else wireSettings();
 addEventListener("langchange",()=>{buildSet()});
+
+// Выбор скина в окне мультиплеера (сохраняется; net.js читает wn_skin при входе в комнату)
+(()=>{const sel=document.getElementById("mp-skin"),cv=document.getElementById("skin-prev");if(!sel||!cv)return;
+  const draw=()=>{const sp=SKINS[+sel.value]||SPR_PLY,g=cv.getContext("2d");cv.width=sp.w;cv.height=sp.h;const im=g.createImageData(sp.w,sp.h);
+    for(let i=0;i<sp.w*sp.h;i++){im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=sp.gy[i];im.data[i*4+3]=sp.al[i]}g.putImageData(im,0,0)};
+  try{sel.value=String(+localStorage.getItem("wn_skin")||0)}catch(e){}
+  sel.addEventListener("change",()=>{try{localStorage.setItem("wn_skin",sel.value)}catch(e){}draw()});draw()})();

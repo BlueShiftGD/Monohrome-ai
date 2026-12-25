@@ -1288,6 +1288,15 @@
                 <div>
                     <label for="nick" data-i18n="mp.nick">Твой ник</label>
                     <input id="nick" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Игрок" data-i18n-ph="mp.nick.ph">
+                    <label for="mp-skin" data-i18n="skin.label">Скин</label>
+                    <select id="mp-skin">
+                        <option value="0" data-i18n="skin.0">Рабочий</option>
+                        <option value="1" data-i18n="skin.1">Охранник</option>
+                        <option value="2" data-i18n="skin.2">Химзащита</option>
+                        <option value="3" data-i18n="skin.3">Учёный</option>
+                        <option value="4" data-i18n="skin.4">Заключённый</option>
+                    </select>
+                    <canvas id="skin-prev" style="display:block;height:80px;margin:4px auto;background:none"></canvas>
                     <label for="mp-vis" data-i18n="vis.label">Тип комнаты</label>
                     <select id="mp-vis">
                         <option value="open" data-i18n="vis.open">Открытый</option>

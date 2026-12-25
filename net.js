@@ -213,6 +213,8 @@ function enter(code) {
   monRef = ref(db, `lobbies/${code}/mon`);
   evRef = ref(db, `lobbies/${code}/ev`);
   meRef = ref(db, `lobbies/${code}/players/${myId}`);
+  let skin = 0; try { skin = +localStorage.getItem("wn_skin") || 0; } catch (e) {}
+  set(ref(db, `lobbies/${code}/players/${myId}/k`), skin).catch(() => {});   // скин отдельной записью: со старыми правилами просто не сохранится
   roster.clear(); NET.players.clear(); NET.meta = null; NET.inGame = false;
   unsubs.push(onValue(metaRef, onMeta));
   unsubs.push(onChildAdded(playersRef, onPlayer));
@@ -254,6 +256,7 @@ function onPlayer(s) {
       NET.players.set(id, r);
     }
     r.n = v.n || r.n;
+    r.k = v.k | 0;
     if (v.x != null) {
       const fl = v.f || 0;
       if (!r.seen || r.floor !== fl) { r.x = v.x; r.y = v.y; r.z = v.z || 0; r.angle = v.a || 0; r.seen = true; }

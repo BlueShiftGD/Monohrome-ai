@@ -73,6 +73,9 @@
             "w": {
               ".validate": "newData.isNumber()"
             },
+            "k": {
+              ".validate": "newData.isNumber()"
+            },
             "j": {
               ".validate": "newData.isNumber()"
             },
