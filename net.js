@@ -556,7 +556,7 @@ function startSocial(u) {
     onDisconnect(sref).set("offline").then(updateStatus).catch(() => {});
   }));
   sUnsubs.push(onValue(ref(dbSocial, "friends/" + u.uid), onFriends, () => {}));
-  sUnsubs.push(onValue(ref(dbSocial, "friendRequests/" + u.uid), onReq, () => {}));
+  sUnsubs.push(onValue(ref(dbSocial, "friendRequests/" + u.uid), onReq, err => { console.error("friendRequests", err); friendMsg(errText(err), true); }));
   sUnsubs.push(onValue(ref(dbSocial, "invites/" + u.uid), onInv, () => {}));
   renderProfile(); renderFriends();
 }
@@ -653,7 +653,7 @@ function renderProfile() {
   showEl("prof-guest", !me); showEl("prof-user", !!me);
   setProfMode(profMode);
   if (!me) return;
-  setText("prof-name", me.nick || t("prof.loading")); setText("prof-mail", me.email);   // почту видит только сам игрок
+  setText("prof-name", me.nick ? me.nick + " " + tag(me.uid) : t("prof.loading")); setText("prof-mail", me.email);   // почту видит только сам игрок
   const n2 = $("prof-nick2"); if (n2 && document.activeElement !== n2) n2.value = me.nick;
 }
 on("prof-tab-login", "click", () => { setProfMode("login"); profMsg(""); });
@@ -699,6 +699,7 @@ function onReq(snap) {
   });
   reqLoaded = true; renderFriends();
 }
+const tag = uid => "#" + String(uid).slice(-4);   // короткая метка аккаунта, чтобы различать одинаковые ники
 function mkBtn(label, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
 function renderFriends() {
   showEl("fr-login-note", !me); showEl("fr-body", !!me);
@@ -708,7 +709,7 @@ function renderFriends() {
     rl.textContent = "";
     if (!reqIn.size) { const li = document.createElement("li"); li.className = "empty"; li.textContent = t("fr.requests.none"); rl.appendChild(li); }
     reqIn.forEach((nick, id) => {
-      const li = document.createElement("li"), sp = document.createElement("span"); sp.className = "fr-n"; sp.textContent = nick;
+      const li = document.createElement("li"), sp = document.createElement("span"); sp.className = "fr-n"; sp.textContent = nick + " " + tag(id);
       li.append(sp, mkBtn(t("fr.accept"), () => guardFr(() => acceptRequest(id)), "primary"), mkBtn(t("fr.decline"), () => guardFr(() => declineRequest(id)), "ghost"));
       rl.appendChild(li);
     });
@@ -733,13 +734,17 @@ async function searchFriend() {
   if (!nick) return;
   const s = await get(query(ref(dbSocial, "users"), orderByChild("nick"), equalTo(nick))), res = [];
   s.forEach(c => { res.push([c.key, c.val()]); });
-  const hit = res.find(([id]) => id !== me.uid);
-  if (!hit) { friendMsg(t(res.length ? "fr.self" : "fr.notfound"), true); return; }
-  const [id, v] = hit, name = cleanProfNick(v && v.nick) || nick;
-  if (friendsMap.has(id)) { friendMsg(t("fr.already"), true); return; }
-  if (!box) { await addFriend(id); return; }
-  const row = document.createElement("div"), sp = document.createElement("span"); sp.className = "fr-n"; sp.textContent = name;
-  row.append(sp, mkBtn(t("fr.send"), () => guardFr(() => addFriend(id)), "primary")); box.appendChild(row);
+  const hits = res.filter(([id]) => id !== me.uid);   // ники не уникальны: показываем ВСЕ аккаунты с этим ником
+  if (!hits.length) { friendMsg(t(res.length ? "fr.self" : "fr.notfound"), true); return; }
+  if (!box) { await addFriend(hits[0][0]); return; }
+  hits.sort((a, b) => (((b[1] || {}).status !== "offline") ? 1 : 0) - (((a[1] || {}).status !== "offline") ? 1 : 0));   // кто в сети — выше
+  for (const [id, v] of hits) {
+    const row = document.createElement("div"), sp = document.createElement("span"), st = document.createElement("span"), status = (v && v.status) || "offline";
+    sp.className = "fr-n"; sp.textContent = (cleanProfNick(v && v.nick) || nick) + " " + tag(id);
+    st.className = "fr-st st-" + status; st.textContent = t("status." + status);
+    row.append(sp, st, mkBtn(t("fr.send"), () => guardFr(async () => { if (friendsMap.has(id)) friendMsg(t("fr.already"), true); else await addFriend(id); }), "primary"));
+    box.appendChild(row);
+  }
 }
 async function addFriend(id) {
   if (!me) throw new Error("fr.login");

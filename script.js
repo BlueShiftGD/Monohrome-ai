@@ -5,7 +5,7 @@
 const W=1280,H=720;
 let TOUCH=matchMedia("(pointer:coarse)").matches||location.search.includes("touch");
 // ---- настройки (сохраняются в localStorage; меню — в конце файла)
-const SET_DEF={sens:1,vol:1,sfx:1,mus:1,qual:1,bright:1,fov:70,grain:1,strobe:1,sprintHold:false,sprintTog:false,btnS:1,btnA:1,joyFixed:false,haptic:true,invX:false,smooth:0,fps:83,showFps:false,mono:false,ceil:true,keys:{}};
+const SET_DEF={sens:1,vol:1,sfx:1,mus:1,qual:1,bright:1,fov:70,grain:1,strobe:1,sprintHold:false,sprintTog:false,btnS:1,btnA:1,joyFixed:false,haptic:true,invX:false,smooth:0,fps:83,showFps:false,mono:false,ceil:true,noiseFx:true,monSnd:true,hum:true,keys:{}};
 const SET=(()=>{let o={};try{o=JSON.parse(localStorage.getItem("wn_set")||"{}")||{}}catch(e){}const r=Object.assign({},SET_DEF,o);r.keys=Object.assign({},o.keys||{});return r})();
 const saveSet=()=>{try{localStorage.setItem("wn_set",JSON.stringify(SET))}catch(e){}};
 const Q0=Math.max(0,Math.min(2,SET.qual|0));
@@ -820,10 +820,10 @@ class Game{
       let mon=Math.pow(Math.max(0,1-d/13),1.8)*calm*muff,run;
       if(m.state===CHASE){mon=Math.min(1,mon*1.5+.1*calm*muff);run=Math.pow(Math.max(0,1-d/16),1.4)*calm*muff}else run=Math.pow(Math.max(0,1-d/6),1.5)*.3*calm*muff;
       m.aud+=(mon-m.aud)*.15;m.aud_run+=(run-m.aud_run)*.15;
-      const vl=1-.8*Math.max(0,lat),vr=1+.8*Math.min(0,lat);
+      const ms=SET.monSnd?1:0,vl=(1-.8*Math.max(0,lat))*ms,vr=(1+.8*Math.min(0,lat))*ms;   // звуки монстров отключаются в настройках
       if(m.type===0){loopSnd(m.ch.a,"monster",m.aud*vl,m.aud*vr);loopSnd(m.ch.b,"running",m.aud_run*vl,m.aud_run*vr)}
       else{const v=Math.max(m.aud*.4,m.aud_run);loopSnd(m.ch.b,m.type===1?"boiled":"locust",v*vl,v*vr)}}
-    const lv=this.fin||this.fstate==="long"?0:(this.fstate!=="normal"||this.strobe>0)?.9:.12;loopSnd(CH.lamp,"lamp",lv,lv)}
+    const lv=!SET.hum||this.fin||this.fstate==="long"?0:(this.fstate!=="normal"||this.strobe>0)?.9:.12;loopSnd(CH.lamp,"lamp",lv,lv)}
   update_prox(){const p=this.player,L=this.level;for(const m of this.monsters){if(m.floor!==p.floor){m.prox*=.8;continue}
     let v=Math.pow(Math.max(0,1-hyp(m.x-p.x,m.y-p.y)/10),1.2);if(v>0&&L.walls_between(p.x,p.y,m.x,m.y,p.floor))v*=.5;m.prox+=(v-m.prox)*.2}}
   sched_bo(){const a=this.D.light.again;   // планирует следующее долгое отключение (bo_at). Без again — больше не будет
@@ -836,7 +836,7 @@ class Game{
   kill(m,noJs){if(DBG.f(this,"god")||this.mode==="jumpscare"||this.mode==="spec"||this.mode==="win"||this.imm>0||this.mpm)return;if(this.hook("onPlayerHit",m)===false)return;this.killer=m?m.type:0;this.lives--;
     if(noJs){this.ui_stand=null;this.stopLoops();CH.final.stop();if(this.lives>0)this.respawn();else if(this.mp)this.die_mp();else{this.mode="over";this.grab(false)}return}
     this.mode="jumpscare";this.js_t=0;this.ui_stand=null;this.stopLoops();CH.final.stop();
-    const sn=SND["scream_"+["","boiled","locust"][this.killer]]||SND.scream;vib([400,80,400]);if(sn)CH.scream.play(sn,0,1,1)}
+    const sn=SND["scream_"+["","boiled","locust"][this.killer]]||SND.scream;vib([400,80,400]);if(sn&&SET.monSnd)CH.scream.play(sn,0,1,1)}
   // ---- акты (DESIGN.md §7). Каркас: пока реально используются только "maze" и "final".
   setStage(name){this.stage=name;this.actT=0;this.actLives=this.lives;this.stopLoops();stopSiren();CH.scream.stop();
     this.fade=1;this.interact=null;this.ui_stand=null;this.hold=0;this.msg="";this.msg_t=0;
@@ -1468,8 +1468,8 @@ class Game{
       const x0=Math.max(0,Math.floor(scx-rad)),x1=Math.min(RW-1,Math.ceil(scx+rad)),y0=Math.max(0,Math.floor(sy0-rad)),y1=Math.min(RH-1,Math.ceil(sy0+rad));
       for(let c=x0;c<=x1;c++){if(d-.4>zb[c])continue;for(let y=y0;y<=y1;y++){const q=hyp(c-scx,(y-sy0)*1.2)/rad;if(q>=1)continue;
         buf[y*RW+c]+=((1-q)*(1-q)*150+(q*rad<=core?150:0))*fa}}}
-    const gi=ri(0,7),g1=GRAIN[gi],m0=this.monsters[0],near=m0&&m0.floor===p.floor?hyp(m0.x-p.x,m0.y-p.y):99;for(let i=0;i<buf.length;i++)buf[i]+=g1[i]*SET.grain;
-    if(near<7||this.sane<.4){const g2=GRAIN[(gi+3)%8];for(let i=0;i<buf.length;i++)buf[i]+=g2[i]*SET.grain}
+    const gi=ri(0,7),g1=GRAIN[gi],m0=this.monsters[0],near=m0&&m0.floor===p.floor?hyp(m0.x-p.x,m0.y-p.y):99;if(SET.noiseFx)for(let i=0;i<buf.length;i++)buf[i]+=g1[i]*SET.grain;
+    if(SET.noiseFx&&(near<7||this.sane<.4)){const g2=GRAIN[(gi+3)%8];for(let i=0;i<buf.length;i++)buf[i]+=g2[i]*SET.grain}
     const gdr=lk&&lk.g;   // цвет всего кадра (финал: красный фон)
     if(cc||gdr){const k0=gdr?gdr[0]:1,k1=gdr?gdr[1]:1,k2=gdr?gdr[2]:1;for(let i=0;i<buf.length;i++){const v=LUT[buf[i]],r=v*(cc?chR[i]:1)*k0,g=v*(cc?chG[i]:1)*k1,b=v*(cc?chB[i]:1)*k2;u32[i]=0xFF000000|((b>255?255:b)<<16)|((g>255?255:g)<<8)|(r>255?255:r)}}
     else for(let i=0;i<buf.length;i++){const v=LUT[buf[i]];u32[i]=0xFF000000|(v<<16)|(v<<8)|v}
@@ -1520,7 +1520,7 @@ class Game{
       if(this.interact.k==="panel"&&L.pon.has(p.floor+":"+this.interact.o[0]+":"+this.interact.o[1]))tip=t("tip.panel.on");
       T(tip,F(32,1),W/2,H-135,0,1)}
     if(this.msg_t>0)T(this.msg,F(22),W/2,90,"#ebebeb",1,Math.min(1,this.msg_t));
-    if(this.paT>0&&this.paMsg){const a=Math.min(1,this.paT);T(t("hud.pa"),F(16),W/2,24,"#9a9a9a",1,a);T(this.paMsg,F(22),W/2,50,"#ebebeb",1,a)}   // субтитр громкой связи
+    if(this.paT>0&&this.paMsg){const a=Math.min(1,this.paT);T(this.paMsg,F(22),W/2,50,"#ebebeb",1,a)}   // субтитр громкой связи
     if(this.mode==="spec"&&this.spec)T(t("hud.spec",{n:this.spec.n}),F(22),W/2,H-40,"#a0a0a0",1);
     if(DBG.air(this)&&this.mode!=="spec"){ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-52,180,6);ctx.fillStyle=p.dash_cd>0?"#787878":"#f0f0f0";ctx.fillRect(30,H-52,180*(1-p.dash_cd/2),6);T(t("hud.dash.hint"),F(16),30,H-92,"#c8c8c8")}
     if(p.hidden&&this.mode!=="spec")T(t("hud.hide"),F(22),W/2,H-165,"#a0a0a0",1);
@@ -1543,7 +1543,7 @@ class Game{
     else if(m==="pause"){ctx.fillStyle="rgba(0,0,0,.78)";ctx.fillRect(0,0,W,H);T(t("pause.title"),F(120,1),W/2,H/2-70,0,1);
       if(!TOUCH)T(t("pause.hint"),F(32,1),W/2,H/2+50,"#bebebe",1);this.btns().forEach(([l,,r])=>this.btn(l,r))}}
   draw_labels(){for(const[x,y,n,d]of this.labels||[])T(n,F(22),x,y,"#e6e6e6",1,cl(1.2-d/13,.25,1))}
-  draw_prox(){for(const m of this.monsters){if(m.type===0||m.prox<.02)continue;const nz=m.type===1?noiseR:noiseB,col=m.type===1?"200,0,0":"215,190,140";
+  draw_prox(){if(!SET.noiseFx)return;for(const m of this.monsters){if(m.type===0||m.prox<.02)continue;const nz=m.type===1?noiseR:noiseB,col=m.type===1?"200,0,0":"215,190,140";
     ctx.save();ctx.globalCompositeOperation="lighter";ctx.imageSmoothingEnabled=false;ctx.globalAlpha=Math.min(1,m.prox*1.1);ctx.drawImage(nz[ri(0,5)],0,0,W,H);
     const gd=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.9);gd.addColorStop(0,`rgba(${col},0)`);gd.addColorStop(1,`rgba(${col},${.55*m.prox})`);ctx.globalAlpha=1;ctx.fillStyle=gd;ctx.fillRect(0,0,W,H);ctx.restore()}}
   draw_drawers(){ctx.fillStyle="rgba(0,0,0,.75)";ctx.fillRect(0,0,W,H);const pn=this.panel();box(pn,"#262626","#c8c8c8",3);T(t("drw.title"),F(32,1),W/2,pn.y+44,0,1);
@@ -1575,7 +1575,7 @@ const noise=[],noiseR=[],noiseB=[];let scene="load",game=null,sel=0,flick=1,mrec
 const KEY_LINES=Array.from({length:9},(_,i)=>"ctl.k"+i);
 const TOUCH_LINES=["ctl.t0","ctl.t1","ctl.t2","ctl.k3","ctl.k4","ctl.t5","ctl.t6"];
 const GOAL=["","ctl.g1","ctl.g2","ctl.g3","ctl.g4","ctl.g5"];
-function addNoise(i){ctx.globalCompositeOperation="lighter";ctx.imageSmoothingEnabled=false;ctx.drawImage(noise[i],0,0,W,H);ctx.imageSmoothingEnabled=true;ctx.globalCompositeOperation="source-over"}
+function addNoise(i){if(!SET.noiseFx)return;ctx.globalCompositeOperation="lighter";ctx.imageSmoothingEnabled=false;ctx.drawImage(noise[i],0,0,W,H);ctx.imageSmoothingEnabled=true;ctx.globalCompositeOperation="source-over"}
 const DUST=Array.from({length:90},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.8+.5,vx:Math.random()*16-8,vy:-(Math.random()*12+3),a:Math.random()*.35+.08,p:Math.random()*6}));
 let EYE=null,eyeT=2.5;const TITLE="WORST NIGHTMARE";
 const fadeOv=()=>{if(fadeIn>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeIn)})`;ctx.fillRect(0,0,W,H)}};
@@ -2052,7 +2052,10 @@ const SET_UI=[
     ["r","strobe","set.strobe",0,1,.05,pc],
     ["c","mono","set.mono"],
     ["c","ceil","set.ceil"],
-    ["c","chat","set.chat"]]],
+    ["c","chat","set.chat"],
+    ["c","noiseFx","set.noiseFx"],
+    ["c","monSnd","set.monSnd"],
+    ["c","hum","set.hum"]]],
   ["set.h.touch",[
     ["c","sprintHold","set.sprintHold"],
     ["r","btnS","set.btnS",.7,1.3,.05,pc],
