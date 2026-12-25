@@ -76,7 +76,7 @@
             font: 22px "MonoFont",monospace
         }
 
-        /* ---------- кнопка полноэкранного режима ---------- */
+
         #btn-fs {
             position: fixed;
             z-index: 30;
@@ -126,7 +126,7 @@
                 display: block
             }
 
-        /* ---------- HUD поверх canvas ---------- */
+
         #wn-toast {
             display: none;
             position: fixed;
@@ -208,7 +208,7 @@
                 transform: scale(.94)
             }
 
-        /* ---------- оверлей мультиплеера ---------- */
+
         #ui {
             display: none;
             position: fixed;
@@ -435,7 +435,7 @@
                 margin: 0
             }
 
-        /* лобби */
+
         .codebox {
             display: flex;
             align-items: center;
@@ -540,7 +540,7 @@
             gap: 10px
         }
 
-        /* низкие экраны (телефон в горизонтали) */
+
         @media (max-height:520px) {
             #ui {
                 padding-top: calc(10px + var(--safe-t));
@@ -623,7 +623,7 @@
             }
         }
 
-        /* ---------- настройки ---------- */
+
         #btn-set {
             position: fixed;
             z-index: 30;
@@ -773,7 +773,7 @@
                 display: none
             }
 
-        /* ================= локализация / профиль / друзья / чат ================= */
+
         #btn-prof, #btn-fr, #btn-chat {
             position: fixed;
             z-index: 30;
@@ -1047,7 +1047,7 @@
                 display: none
             }
 
-        /* ---------- чат ---------- */
+
         #chat {
             position: fixed;
             z-index: 22;
@@ -1178,7 +1178,7 @@
         #chat #chat-row button {
             height: 32px
         }
-        /* в игре: прозрачный журнал слева по центру; поле ввода — только пока печатаешь (клавиша T / кнопка) */
+
         #chat.in-game {
             top: 34%;
             bottom: auto;
@@ -1251,17 +1251,14 @@
     <div id="wrap"><canvas id="c"></canvas></div>
     <div id="rot" data-i18n="rot">Поверни телефон горизонтально</div>
 
-    <!-- Полноэкранный режим -->
     <button id="btn-fs" type="button" tabindex="-1" aria-label="Полный экран" title="Полный экран" data-i18n-title="fs.title">
         <svg class="ico-enter" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
         <svg class="ico-exit" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
     </button>
 
-    <!-- Настройки: кнопка и счётчик FPS -->
     <button id="btn-set" type="button" tabindex="-1" aria-label="Настройки" title="Настройки" data-i18n-title="set.btn">
         <svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>
     </button>
-    <!-- Профиль и друзья (поверх меню / лобби / игры) -->
     <button id="btn-prof" type="button" tabindex="-1" aria-label="Профиль" title="Профиль" data-i18n-title="nav.profile">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></svg>
     </button>
@@ -1273,15 +1270,12 @@
     </button>
     <div id="wn-fps"></div>
 
-    <!-- HUD -->
     <div id="wn-toast"></div>
     <div id="wn-timer" style="display:none">00:00.0</div>
     <button id="btn-jump" type="button" tabindex="-1" data-i18n="hud.jump">Прыжок</button>
     <button id="btn-dash" type="button" tabindex="-1" data-i18n="hud.dash">Рывок</button>
 
-    <!-- Оверлей мультиплеера -->
     <div id="ui">
-        <!-- Экран входа -->
         <div id="p-mp" class="panel">
             <h2 data-i18n="mp.title">МУЛЬТИПЛЕЕР</h2>
             <div class="cols">
@@ -1319,7 +1313,6 @@
             <button id="btn-mp-back" class="ghost" type="button" data-i18n="mp.back">Назад</button>
         </div>
 
-        <!-- Комната ожидания -->
         <div id="p-lobby" class="panel">
             <h2 data-i18n="lobby.title">ЛОББИ</h2>
             <div class="lobby-grid">
@@ -1368,7 +1361,6 @@
             </div>
         </div>
 
-        <!-- Профиль и вход (аккаунт нужен только для друзей и профиля) -->
         <div id="p-prof" class="panel">
             <h2 data-i18n="prof.title">ПРОФИЛЬ</h2>
             <div id="prof-guest">
@@ -1408,7 +1400,6 @@
             <button id="btn-prof-close" class="ghost" type="button" data-i18n="ui.close">Закрыть</button>
         </div>
 
-        <!-- Друзья -->
         <div id="p-fr" class="panel">
             <h2 data-i18n="fr.title">ДРУЗЬЯ</h2>
             <div id="fr-login-note">
@@ -1431,7 +1422,6 @@
         </div>
     </div>
 
-    <!-- Чат: общий (база chat) и командный (лобби / игра). В игре — клавиша T, на телефоне кнопка #btn-chat -->
     <div id="chat">
         <div id="chat-head">
             <button id="chat-tab-g" class="on" type="button" data-i18n="chat.global">Общий</button>
@@ -1452,13 +1442,12 @@
     </div>
 
     <script>
-        // Полноэкранный режим (отдельно от игровой логики; работает в меню, лобби и игре)
         (function(){
         var btn=document.getElementById("btn-fs"),de=document.documentElement;
         var req=de.requestFullscreen||de.webkitRequestFullscreen;
         var exit=document.exitFullscreen||document.webkitExitFullscreen;
         function cur(){return document.fullscreenElement||document.webkitFullscreenElement||null}
-        if(!req){btn.style.display="none";return}   // например, iPhone Safari — полноэкранный режим недоступен
+        if(!req){btn.style.display="none";return}
         function sync(){btn.classList.toggle("on",!!cur())}
         function toggle(){
         if(cur()){
@@ -1473,7 +1462,7 @@
         }catch(e){}
         }
         }
-        btn.addEventListener("mousedown",function(e){e.preventDefault()});   // не забирать фокус (иначе Пробел нажмёт кнопку)
+        btn.addEventListener("mousedown",function(e){e.preventDefault()});
         btn.addEventListener("click",function(e){e.stopPropagation();toggle();btn.blur()});
         btn.addEventListener("pointerdown",function(e){e.stopPropagation()});
         document.addEventListener("fullscreenchange",sync);
@@ -1481,7 +1470,6 @@
         sync();
         })();
     </script>
-    <!-- Окно настроек -->
     <div id="set">
         <div id="p-set" class="panel">
             <h2 data-i18n="set.title">НАСТРОЙКИ</h2>
@@ -1495,7 +1483,6 @@
     <script type="module" src="net.js"></script>
     <script src="script.js" defer></script>
     <script>
-        // мелкая UI-логика: сворачивание чата и подсказка к типу комнаты
         (function () {
         var c = document.getElementById("chat"), mb = document.getElementById("btn-chat-min");
         if (c) {

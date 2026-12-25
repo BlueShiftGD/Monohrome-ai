@@ -1,10 +1,6 @@
 "use strict";
-// WORST NIGHTMARE (бывш. MONOCHROME) — порт с Python/pygame на JS. Ассеты лежат рядом с index.html:
-// font.ttf, font_bold.ttf, jumpscare.png, jumpscare_boiled.png, jumpscare_locust.png,
-// lamp/running/monster/scream/boiled/locust.mp3 (необязательно: scream_boiled.mp3, scream_locust.mp3)
 const W=1280,H=720;
 let TOUCH=matchMedia("(pointer:coarse)").matches||location.search.includes("touch");
-// ---- настройки (сохраняются в localStorage; меню — в конце файла)
 const SET_DEF={sens:1,vol:1,sfx:1,mus:1,qual:1,bright:1,fov:70,grain:1,strobe:1,sprintHold:false,sprintTog:false,btnS:1,btnA:1,joyFixed:false,haptic:true,invX:false,smooth:0,fps:83,showFps:false,mono:false,ceil:true,noiseFx:true,monSnd:true,hum:true,keys:{}};
 const SET=(()=>{let o={};try{o=JSON.parse(localStorage.getItem("wn_set")||"{}")||{}}catch(e){}const r=Object.assign({},SET_DEF,o);r.keys=Object.assign({},o.keys||{});return r})();
 const saveSet=()=>{try{localStorage.setItem("wn_set",JSON.stringify(SET))}catch(e){}};
@@ -23,77 +19,69 @@ let REV={},DIS=new Set();
 function buildKeys(){REV={};DIS=new Set();for(const a in DEFK){const c=SET.keys[a];if(c&&c!==DEFK[a]){REV[c]=DEFK[a];DIS.add(DEFK[a]);if(a==="sprint")DIS.add("ShiftRight")}}}
 const tr=c=>REV[c]||(DIS.has(c)?"x"+c:c);
 const MAXM=8,KEYS=5,SZ=41,CN=20,MP=[{sp:3.2,pat:1.6,vt:14,vn:9,hr:6},{sp:3,pat:1.5,vt:12,vn:8,hr:8},{sp:3.5,pat:1.9,vt:16,vn:10,hr:5}],JG=1,JT=5,PATROL=0,CHASE=1,SEARCH=2;
-const PASS=v=>v===0||v===3||v===6||v===7;   // проходимые тайлы: пол, закрытая дверь (монстр ломает), открытая, выломанная
-const IT=(k,max)=>{const o={get n(){return t("item."+k+".n")},get d(){return t("item."+k+".d")}};if(max)o.max=max;return o};   // названия/описания берутся из словаря при каждом обращении
+const PASS=v=>v===0||v===3||v===6||v===7;
+const IT=(k,max)=>{const o={get n(){return t("item."+k+".n")},get d(){return t("item."+k+".d")}};if(max)o.max=max;return o};
 const ITEMS={};["fuse","cracker","adren","stim","shadow","flash","wire"].forEach(k=>ITEMS[k]=IT(k));
 const USE=["cracker","adren","stim","shadow","flash","wire"];
 const SLOTS=5,TORCH_SEC=90;
-const DIFFS=["easy","normal","hard","nightmare"];   // порядок = порядок карточек в меню; параметры — в таблице DIFF ниже
-// ======================================================================================================
-// ТАБЛИЦА СЛОЖНОСТЕЙ. Всё, что зависит от сложности, читается ТОЛЬКО отсюда (Level, Monster, Game, свет, жизни).
-// 'hard' = исходная игра, её значения НЕ трогаем — от неё считаются остальные. Базовые статы монстров остаются в MP[] (это hard);
-// сложность лишь умножает их (ai.spd / ai.vis / ai.hear). Пары [a,b] — случайное значение в диапазоне. [этаж0, этаж1] — по этажам.
-// В мультиплеере сложность берётся из меты лобби (net.js → WN.start({diff})), ИИ и свет считает хост, жизни — у каждого игрока свои.
-// ======================================================================================================
+const DIFFS=["easy","normal","hard","nightmare"];
 const DIFF={
-  // ------------------------------------------------------------------------------ ЛЁГКИЙ
   easy:{
-    lives:10,                     // жизней у игрока
-    safe:true, safeR:4.2,         // безопасная зона у ворот: есть ли она и радиус (клетки; он же отступ при расстановке объектов)
-    marks:true,                   // можно ли ставить метки (M)
-    sirenMul:1,                   // множитель времени работы сирены у ворот (меньше = быстрее выйти)
-    sniff:null,                   // [мин,макс] сек: хост раз в N сек «натравливает» монстра на случайного игрока (MP). null = выключено
-    lvl:{ stands:[14,16],         // тумбочки (hard 7/8)  ≈ ×2
-          hides:[20,18],          // шкафы-укрытия (hard 10/9) ≈ ×2
-          doors:[10,10] },        // тяжёлые двери (hard 5/5) ≈ ×2
+    lives:10,
+    safe:true, safeR:4.2,
+    marks:true,
+    sirenMul:1,
+    sniff:null,
+    lvl:{ stands:[14,16],
+          hides:[20,18],
+          doors:[10,10] },
     ai:{
-      spd:.80,                    // множитель скорости монстров (патруль и погоня)
-      vis:.55,                    // множитель радиуса зрения (и с фонарём, и без)
-      hear:.55,                   // множитель слуха: бег рядом (hr) + радиус любого шума (бутылки, стекло, сирена…)
-      react:.9,                   // сек от «увидел» до начала погони (hard 0). Для лёгкого: заметил — думает — бежит
-      lose:1.0,                   // сек без визуального контакта до потери следа (hard 2.5)
-      linger:[1.5,4],             // сек, сколько обыскивает точку потери следа (hard 3–8)
-      searchR:0,                  // >0: при обыске бродит по клеткам в этом радиусе вокруг точки потери (0 = стоит на месте)
-      searchSp:.62,               // доля скорости при поиске
-      direct:3,                   // ближе этой дистанции бежит на игрока напрямую, а не по пути (hard 4.5)
-      repath:.4,                  // период пересчёта пути, сек (меньше = точнее преследует)
-      lurk:9,                     // сек ждёт у шкафа, где спрятался игрок, прежде чем вытащить (hard 6.5)
-      grace:7,                    // сек после спавна/респауна монстр «слепой и глухой» (hard 5)
-      idleP:.20, idleT:[2,5],     // шанс остановиться при выборе новой цели патруля и на сколько сек (hard 0)
-      wanderP:.40, wanderR:6,     // шанс «побродить»: цель патруля рядом (1.5…R клеток) вместо далёкой (>8) (hard 0)
-      freezeP:.18,                // шанс «чёрного» замереть при выборе цели патруля
-      dark:1.12                   // множитель скорости во время долгого блэкаута
+      spd:.80,
+      vis:.55,
+      hear:.55,
+      react:.9,
+      lose:1.0,
+      linger:[1.5,4],
+      searchR:0,
+      searchSp:.62,
+      direct:3,
+      repath:.4,
+      lurk:9,
+      grace:7,
+      idleP:.20, idleT:[2,5],
+      wanderP:.40, wanderR:6,
+      freezeP:.18,
+      dark:1.12
     },
-    bash:{ on:false },            // ломают ли монстры двери. false: закрытая дверь для них стена (путь строится в обход), шкафы тоже не выбиваются
-    light:{                       // затухания света (fstate). Первое «долгое» отключение — bo_at
-      first:[2,6],                // пауза до первого мигания
-      gap:[3,10],                 // пауза между миганиями/затуханиями
-      burst:[.5,1.6],             // длительность мигания (burst)
-      black:[.4,1.2],             // длительность короткого затухания (blackout)
-      blackP:1/3,                 // доля затуханий среди событий (остальное — мигания)
-      at:[75,140],                // bo_at: через сколько сек игры первое долгое отключение
-      len:[100,140],              // длительность долгого отключения (пока не починишь предохранителем)
-      back:[1.2,2],               // мигание при возврате света
-      again:null                  // null — долгое отключение один раз; [мин,макс] — повторять через N сек после возврата света
+    bash:{ on:false },
+    light:{
+      first:[2,6],
+      gap:[3,10],
+      burst:[.5,1.6],
+      black:[.4,1.2],
+      blackP:1/3,
+      at:[75,140],
+      len:[100,140],
+      back:[1.2,2],
+      again:null
     },
-    dir:{ gap:[60,90], raidP:.5, shortLen:12 }   // «режиссёр»: пауза между событиями; шанс облавы (иначе короткое замыкание); длительность замыкания, сек
+    dir:{ gap:[60,90], raidP:.5, shortLen:12 }
   },
-  // ------------------------------------------------------------------------------ НОРМАЛЬНЫЙ (hard, облегчённый)
   normal:{
     lives:5,
     safe:true, safeR:4.2,
     marks:true,
     sirenMul:1,
     sniff:null,
-    lvl:{ stands:[10,11],         // ≈ +40% к hard (7/8)
-          hides:[14,13],          // ≈ +40% к hard (10/9)
-          doors:[5,5] },          // как в hard
+    lvl:{ stands:[10,11],
+          hides:[14,13],
+          doors:[5,5] },
     ai:{
-      spd:.85,                    // −15% скорости
-      vis:.80,                    // −20% зрения
-      hear:.80,                   // −20% слуха
+      spd:.85,
+      vis:.80,
+      hear:.80,
       react:0,
-      lose:2.0,                   // −20% времени погони (hard 2.5)
+      lose:2.0,
       linger:[3,8],
       searchR:0, searchSp:.62,
       direct:4.5, repath:.4,
@@ -101,11 +89,10 @@ const DIFF={
       idleP:0, idleT:[3,7], wanderP:0, wanderR:6,
       freezeP:.18, dark:1.12
     },
-    bash:{ on:true, time:4.2, hits:null, iv:.85, lead:0 },   // дверь выбивается за 4.2 с (hard 3.5): +20%
+    bash:{ on:true, time:4.2, hits:null, iv:.85, lead:0 },
     light:{ first:[2,6], gap:[3,10], burst:[.5,1.6], black:[.4,1.2], blackP:1/3, at:[75,140], len:[100,140], back:[1.2,2], again:null },
     dir:{ gap:[60,90], raidP:.5, shortLen:12 }
   },
-  // ------------------------------------------------------------------------------ СЛОЖНЫЙ = ИСХОДНАЯ ИГРА (не менять!)
   hard:{
     lives:3,
     safe:true, safeR:4.2,
@@ -122,44 +109,43 @@ const DIFF={
       idleP:0, idleT:[3,7], wanderP:0, wanderR:6,
       freezeP:.18, dark:1.12
     },
-    bash:{ on:true, time:3.5, hits:null, iv:.85, lead:0 },   // дверь ломается за 3.5 с (≈4 удара через .85 с)
+    bash:{ on:true, time:3.5, hits:null, iv:.85, lead:0 },
     light:{ first:[2,6], gap:[3,10], burst:[.5,1.6], black:[.4,1.2], blackP:1/3, at:[75,140], len:[100,140], back:[1.2,2], again:null },
     dir:{ gap:[60,90], raidP:.5, shortLen:12 }
   },
-  // ------------------------------------------------------------------------------ КОШМАР (прежний «Кошмарище» + умный ИИ)
   nightmare:{
     lives:1,
-    safe:false, safeR:4.2,        // safe:false → in_safe() всегда false (радиус остаётся только как отступ при расстановке)
-    marks:false,                  // метки запрещены (как в прежнем режиме)
-    sirenMul:.7,                  // сирена короче (как раньше)
-    sniff:[10,15],                // MP: раз в 10–15 с случайный монстр «чует» случайного игрока (как раньше)
-    lvl:{ stands:[7,8], hides:[10,9], doors:[5,5] },   // карта как в hard
+    safe:false, safeR:4.2,
+    marks:false,
+    sirenMul:.7,
+    sniff:[10,15],
+    lvl:{ stands:[7,8], hides:[10,9], doors:[5,5] },
     ai:{
-      spd:1.35,                   // как в прежнем «Кошмарище»; хочешь мягче — 1.15–1.2
-      vis:1.30,                   // зрение шире на 30%
-      hear:1.40,                  // слух шире на 40%
+      spd:1.35,
+      vis:1.30,
+      hear:1.40,
       react:0,
-      lose:4.5,                   // долго держит погоню без визуального контакта
-      linger:[6,13],              // долго обыскивает место пропажи
-      searchR:7, searchSp:.8,     // при обыске ищет в радиусе 7 клеток вокруг места пропажи (быстрее, чем в hard)
-      direct:6.5, repath:.2,      // бежит напрямую с большей дистанции и чаще перестраивает путь
-      lurk:4.5, grace:3,          // быстрее вытаскивает игрока из шкафа, короче «слепота» после спавна
+      lose:4.5,
+      linger:[6,13],
+      searchR:7, searchSp:.8,
+      direct:6.5, repath:.2,
+      lurk:4.5, grace:3,
       idleP:0, idleT:[3,7], wanderP:0, wanderR:6,
       freezeP:.18, dark:1.12
     },
-    bash:{ on:true, time:0, hits:[1,3], iv:.85, lead:.35 },   // дверь ломается за 1–3 удара (случайно на каждую дверь); lead — сек до первого удара
+    bash:{ on:true, time:0, hits:[1,3], iv:.85, lead:.35 },
     light:{
-      first:[1,3],                // первое мигание почти сразу
-      gap:[1.5,5],                // паузы между затуханиями короче (hard 3–10)
-      burst:[1,3],                // мигания дольше (hard .5–1.6)
-      black:[1.5,4],              // короткие затухания дольше (hard .4–1.2)
-      blackP:.5,                  // половина событий — полная тьма
-      at:[40,80],                 // bo_at: долгое отключение раньше (hard 75–140)
-      len:[130,180],              // и дольше (hard 100–140)
+      first:[1,3],
+      gap:[1.5,5],
+      burst:[1,3],
+      black:[1.5,4],
+      blackP:.5,
+      at:[40,80],
+      len:[130,180],
       back:[1.2,2],
-      again:[120,180]             // и повторяется: следующее долгое — через 120–180 с после возврата света (меньше = тьма почти всё время)
+      again:[120,180]
     },
-    dir:{ gap:[25,45], raidP:.5, shortLen:18 }   // события режиссёра чаще (hard 60–90) и замыкания длиннее (hard 12)
+    dir:{ gap:[25,45], raidP:.5, shortLen:18 }
   }
 };
 
@@ -167,22 +153,19 @@ const DIFF={
   ITEMS.lockpick=IT("lockpick",1);ITEMS.detector=IT("detector",1);ITEMS.mirror=IT("mirror",1);
 ITEMS.torch=IT("torch");
 USE.push("bottle","glow","battery","energy","pills","wedge","smoke","lockpick","detector","mirror");
-// [вид, вес]. "junk" — пустышка/лор. Сумма весов может быть любой.
 const LOOT=[["junk",30],["bottle",12],["glow",10],["battery",9],["energy",8],["pills",7],["wedge",6],["smoke",6],
   ["lockpick",5],["detector",4],["mirror",3],
-  ["cracker",0],["adren",0],["stim",0],["shadow",0],["flash",0],["wire",0]];   // старые предметы: поставь вес > 0, чтобы вернуть
+  ["cracker",0],["adren",0],["stim",0],["shadow",0],["flash",0],["wire",0]];
 const LOOT_SUM=LOOT.reduce((a,r)=>a+r[1],0);
-// Таблица лута с учётом условий (CONDS[..].lvl): only:{вид:вес} — выпадают ТОЛЬКО эти предметы; mulP:{вид:m} — шанс выпадения вида ×m (точно, с учётом остальных весов).
-// Без условий возвращает LOOT как есть → расход R() и карты по сид-у не меняются.
 function lootTable(lv){if(lv&&lv.only)return Object.entries(lv.only);
   if(!lv||!lv.mulP)return LOOT;
   return LOOT.map(([k,w])=>{const m=lv.mulP[k];return[k,m&&w>0&&LOOT_SUM-m*w>0?m*w*(LOOT_SUM-w)/(LOOT_SUM-m*w):w]})}
-function rollLoot(cnt,lv){   // cnt — счётчик выпавшего на карте (для предметов с max); lv — CONDS[..].lvl
+function rollLoot(cnt,lv){
   const tb=lootTable(lv),sum=tb===LOOT?LOOT_SUM:tb.reduce((a,r)=>a+r[1],0);
   for(let t=0;t<12;t++){let r=R()*sum,k="junk";for(const[n,w]of tb){if((r-=w)<0){k=n;break}}
     const m=ITEMS[k]&&ITEMS[k].max;if(!m||(cnt[k]|0)<m){cnt[k]=(cnt[k]|0)+1;return k}}
   return"junk"}
-const PARTS={gear:["part.gear.n","part.gear.d"],fuel:["part.fuel.n","part.fuel.d"]};   // ключи словаря (имя, описание)
+const PARTS={gear:["part.gear.n","part.gear.d"],fuel:["part.fuel.n","part.fuel.d"]};
 const ph=i=>t("ph."+i);
 let R=Math.random;const mulberry=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const rnd=(a,b)=>a+R()*(b-a),ri=(a,b)=>a+Math.floor(R()*(b-a+1)),pick=a=>a[Math.floor(R()*a.length)];
@@ -199,7 +182,11 @@ function circ(x,y,r,fill,stroke,lw){ctx.beginPath();ctx.arc(x,y,r-(stroke?lw/2:0
 function box(r,fill,stroke,lw){ctx.fillStyle=fill;ctx.fillRect(r.x,r.y,r.w,r.h);if(stroke){ctx.lineWidth=lw;ctx.strokeStyle=stroke;ctx.strokeRect(r.x+lw/2,r.y+lw/2,r.w-lw,r.h-lw)}}
 function heart(x,y,s,col){const r=s*.28;ctx.fillStyle=col;ctx.beginPath();ctx.arc(x-r,y-r*.6,r,0,7);ctx.arc(x+r,y-r*.6,r,0,7);ctx.fill();
   ctx.beginPath();ctx.moveTo(x-2*r+1,y-r*.2);ctx.lineTo(x+2*r-1,y-r*.2);ctx.lineTo(x,y+s*.55);ctx.fill()}
-function icon(k,x,y,s){const u=s/2;ctx.save();ctx.translate(x,y);ctx.strokeStyle=ctx.fillStyle="#e6e6e6";ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap="round";
+const ICONS="key code note junk gear fuel fuse cracker adren stim shadow flash wire torch bottle glow battery energy pills wedge smoke lockpick detector mirror".split(" "),ITEMIMG=new Image();
+ITEMIMG.src="items.png";
+function itemImg(k,x,y,s){const i=ICONS.indexOf(k==="codeA"||k==="codeB"?"code":k&&k.indexOf("note.")===0?"note":k);if(i<0||!ITEMIMG.complete||!ITEMIMG.naturalWidth)return false;
+  const c=ITEMIMG.naturalWidth/6;ctx.drawImage(ITEMIMG,(i%6)*c,Math.floor(i/6)*c,c,c,x-s/2,y-s/2,s,s);return true}
+function icon(k,x,y,s){if(itemImg(k,x,y,s*1.35))return;const u=s/2;ctx.save();ctx.translate(x,y);ctx.strokeStyle=ctx.fillStyle="#e6e6e6";ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap="round";
   const P=(...a)=>{ctx.beginPath();for(let i=0;i<a.length;i+=2)i?ctx.lineTo(a[i]*u,a[i+1]*u):ctx.moveTo(a[i]*u,a[i+1]*u)};
   switch(k){
     case"bottle":P(-.2,-.2,-.2,.8,.2,.8,.2,-.2,.12,-.35,.12,-.8,-.12,-.8,-.12,-.35,-.2,-.2);ctx.stroke();break;
@@ -215,7 +202,6 @@ function icon(k,x,y,s){const u=s/2;ctx.save();ctx.translate(x,y);ctx.strokeStyle
     default:ctx.restore();T(ITEMS[k].n[0],F(24,1),x,y,"#e6e6e6",1);return}
   ctx.restore()}
 
-// ---------------------------------------------------------------- звук
 const AC=window.AudioContext||window.webkitAudioContext;let ac;try{ac=new AC()}catch(e){}
 const master=ac&&ac.createGain(),sfxB=ac&&ac.createGain(),musB=ac&&ac.createGain();if(ac){sfxB.connect(master);musB.connect(master);master.connect(ac.destination)}
 const SND={};
@@ -234,11 +220,11 @@ const CH={lamp:new Ch,scream:new Ch,music:new Ch,final:new Ch};
 const unlock=()=>{if(ac&&ac.state==="suspended")ac.resume()};
 const angD=(a,b)=>mod(a-b+Math.PI,2*Math.PI)-Math.PI;
 const SYN={door_open:"open",door_close:"open",pickup:"open",mark:"open",drawer:"open",trap:"open",glass:"open",click:"open",hide:"step",siren:"boom",lift:"boom"};
-const SIRS=[];   // звучащие сейчас сирены ворот/лифта — гасим, когда стартует финал
+const SIRS=[];
 function stopSiren(){while(SIRS.length){const s=SIRS.pop();try{s.stop();s.disconnect()}catch(e){}}}
 function playPan(buf,v,pan){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;g.gain.value=v;s.connect(g);
   if(ac.createStereoPanner){const pn=ac.createStereoPanner();pn.pan.value=cl(pan||0,-1,1);g.connect(pn);pn.connect(sfxB)}else g.connect(sfxB);s.start();return s}
-function blip(kind,vol,pan){if(!ac||ac.state!=="running"||!(vol>.01))return;if(kind==="trap"&&vol>=1)vib([120,50,120]);else if(kind==="boom"&&vol>.5)vib(140);if(kind==="siren"&&typeof game!=="undefined"&&game&&game.fin&&game.fin.music)return;   // в финале с треком сирены нет
+function blip(kind,vol,pan){if(!ac||ac.state!=="running"||!(vol>.01))return;if(kind==="trap"&&vol>=1)vib([120,50,120]);else if(kind==="boom"&&vol>.5)vib(140);if(kind==="siren"&&typeof game!=="undefined"&&game&&game.fin&&game.fin.music)return;
   const sm=SND["sfx_"+kind];if(sm){const s=playPan(sm,Math.min(1.5,vol),pan);if(kind==="siren"){SIRS.push(s);s.onended=()=>{const i=SIRS.indexOf(s);if(i>=0)SIRS.splice(i,1)}}return}kind=SYN[kind]||kind;const dur=kind==="dash"||kind==="boom"?.4:kind==="open"?.12:.09,n=Math.floor(ac.sampleRate*dur),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<n;i++){const e=1-i/n;d[i]=(Math.random()*2-1)*e*e}
   const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime;s.buffer=b;
@@ -248,7 +234,6 @@ function blip(kind,vol,pan){if(!ac||ac.state!=="running"||!(vol>.01))return;if(k
 function playBuf(buf,v){if(!ac||!buf||ac.state!=="running")return;const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;g.gain.value=v;s.connect(g);g.connect(sfxB);s.start()}
 function loopSnd(ch,n,l,r){if(!SND[n])return;l=cl(l,0,1);r=cl(r,0,1);ch.busy()?ch.vol(l,r):ch.play(SND[n],1,l,r)}
 
-// ---------------------------------------------------------------- уровень
 class Level{
   constructor(D,CD,mp){this.D=D||DIFF.hard;this.CD=CD||{};this.mp=!!mp;this.size=SZ;this.gate_floor=0;this.wedge=new Set();this.smokes=[];while(!this.build());}
   maze(){const c=CN,S=SZ,g=Array.from({length:S},()=>Array(S).fill(1));g[1][1]=0;
@@ -261,18 +246,18 @@ class Level{
   dead(g){const o=[];for(let y=1;y<SZ-1;y+=2)for(let x=1;x<SZ-1;x+=2)if(D4.filter(([dx,dy])=>g[y+dy][x+dx]===0).length===1)o.push([x,y]);return o}
   spread(c,n,ds){c=shuf(c.slice());for(const d of ds){const ch=[];for(const[x,y]of c){if(ch.every(([a,b])=>hyp(x-a,y-b)>=d))ch.push([x,y]);if(ch.length===n)return ch}}return null}
   exitOf(g,sx,sy){for(const[dx,dy]of D4)if(g[sy+dy][sx+dx]===0)return[sx+dx+.5,sy+dy+.5,Math.atan2(dy,dx)];return[sx+.5,sy+.5,0]}
-  story(){   // сюжетная цепочка: кабель к воротам + ключ/записка по пути, шестерня/записка у ворот
+  story(){
     const path=this.path_to([1,1],[Math.floor(this.gate_c[0]),Math.floor(this.gate_c[1])],0);
     if(path.length<12)return;
-    const trim=this.D.safe?2:5,cut=path.slice(0,-trim);this.cable=new Set(cut.map(c=>c[0]+":"+c[1]));   // сейв-зона у ворот уже обрезает путь, поэтому хвост короче
-    const all=this.floors[0].stands;if(all.length<2)return;   // обе сюжетные тумбочки — на этаже с воротами
+    const trim=this.D.safe?2:5,cut=path.slice(0,-trim);this.cable=new Set(cut.map(c=>c[0]+":"+c[1]));
+    const all=this.floors[0].stands;if(all.length<2)return;
     const m0=Math.floor(cut.length*.33),m1=Math.max(m0+1,Math.ceil(cut.length*.66)),midC=cut.slice(m0,m1),
-      dm=n=>Math.min(...midC.map(c=>hyp(n.x-c[0]-.5,n.y-c[1]-.5))),dg=n=>hyp(n.x-this.gate_c[0],n.y-this.gate_c[1]);   // тумбочка у средней трети маршрута
+      dm=n=>Math.min(...midC.map(c=>hyp(n.x-c[0]-.5,n.y-c[1]-.5))),dg=n=>hyp(n.x-this.gate_c[0],n.y-this.gate_c[1]);
     const a=all.reduce((b,n)=>dm(n)<dm(b)?n:b),b=all.filter(n=>n!==a).reduce((q,n)=>dg(n)<dg(q)?n:q);
     const junk=()=>{for(const fl of this.floors)for(const n of fl.stands)for(let j=0;j<2;j++)if(n.drawers[j][0]==="junk")return[n,j];return null};
-    const put=(n,j,it)=>{if(n.drawers[j][0]!=="junk"){const d=junk();if(d&&!(d[0]===n&&d[1]===j))d[0].drawers[d[1]]=n.drawers[j]}n.drawers[j]=it};   // не теряем код/детали/предохранитель
+    const put=(n,j,it)=>{if(n.drawers[j][0]!=="junk"){const d=junk();if(d&&!(d[0]===n&&d[1]===j))d[0].drawers[d[1]]=n.drawers[j]}n.drawers[j]=it};
     put(a,0,["key",""]);put(a,1,["note.c3",""]);put(b,0,["gear","part.gear.d"]);put(b,1,["note.act",""])}
-  cap(n,len,base){return n<=base?n:Math.min(n,Math.max(base,len))}   // защита: сверх hard-нормы не просим больше, чем есть кандидатов (иначе build() вечно перегенерирует)
+  cap(n,len,base){return n<=base?n:Math.min(n,Math.max(base,len))}
   build(){const S=SZ,SR=this.D.safeR,B=DIFF.hard.lvl,g0=this.maze(),g1=this.maze();g0[1][0]=5;g0[S-2][S-1]=4;
     this.start=[1.5,1.5];this.gate_c=[S-.5,S-1.5];this.start_angle=g0[1][2]===0?0:Math.PI/2;
     const far=(x,y,p,d)=>hyp(x+.5-p[0],y+.5-p[1])>=d;
@@ -286,17 +271,17 @@ class Level{
       if(fi===0)d=d.filter(c=>far(c[0],c[1],this.start,7)&&far(c[0],c[1],this.gate_c,9));
       const ch=this.spread(d,this.cap(this.D.lvl.stands[fi],d.length,B.stands[fi]),[9,7,5,3,0]);if(!ch)return false;
       fl.stands=ch.map(([x,y])=>({x:x+.5,y:y+.5,drawers:[["junk","junk.0"],["junk","junk.0"]],opened:[false,false]}))}
-    this.code=String(ri(0,9999)).padStart(4,"0");this.sc=0;   // сценарий один: обе ветки (ворота и лифт) доступны в каждой катке
+    this.code=String(ri(0,9999)).padStart(4,"0");this.sc=0;
     const sl=fi=>shuf(this.floors[fi].stands.flatMap(n=>[[n,0],[n,1]])),sa=sl(0),sb=sl(1);
-    if(this.CD.noObj){}   // условия без цели побега (выживание): ни ключей, ни кодов, ни деталей лифта — все ящики идут в лут
+    if(this.CD.noObj){}
     else{const n0=ri(2,3);[...sa.splice(0,n0),...sb.splice(0,KEYS-n0)].forEach(([n,j])=>n.drawers[j]=["key",""]);
       const rest=shuf([...sa,...sb]),pp=[["gear",PARTS.gear[1]],["gear",PARTS.gear[1]],["fuel",PARTS.fuel[1]]];
-      if(rest.length<1+pp.length)return false;   // не хватает ящиков на код + детали лифта
+      if(rest.length<1+pp.length)return false;
       rest[0][0].drawers[rest[0][1]]=["code",this.code];
-      pp.forEach((p,k)=>{const e=rest[k+1];e[0].drawers[e[1]]=p})}   // ОБЕ ветки: лифт есть в каждой катке, а не выпадает случайно
+      pp.forEach((p,k)=>{const e=rest[k+1];e[0].drawers[e[1]]=p})}
     {const jk=shuf(this.floors.flatMap(fl=>fl.stands.flatMap(n=>[[n,0],[n,1]])).filter(([n,j])=>n.drawers[j][0]==="junk")),cnt={};
-      jk.forEach(([n,j],i)=>{const k=i===0&&!this.CD.noFuse?"fuse":rollLoot(cnt,this.CD.lvl);if(k!=="junk")n.drawers[j]=[k,"item."+k+".d"]})}   // 1-й ящик — гарантированный предохранитель
-    if(this.CD.torchStand){   // фонарь в ближайших к старту тумбочках 1-го этажа (не вместо ключей/кодов/деталей/предохранителя). В MP — 4 штуки (по одному на игрока), число не зависит от состава лобби → карта у всех одинаковая
+      jk.forEach(([n,j],i)=>{const k=i===0&&!this.CD.noFuse?"fuse":rollLoot(cnt,this.CD.lvl);if(k!=="junk")n.drawers[j]=[k,"item."+k+".d"]})}
+    if(this.CD.torchStand){
       const IMP=["key","code","codeA","codeB","gear","fuel","fuse","torch"],st=this.floors[0].stands.slice().sort((a,b)=>hyp(a.x-this.start[0],a.y-this.start[1])-hyp(b.x-this.start[0],b.y-this.start[1]));
       for(let n=this.mp?4:1,k=3;n>0&&k<=st.length+4;k++){const c=st.slice(0,k).flatMap(s=>[[s,0],[s,1]]).filter(([s,j])=>!IMP.includes(s.drawers[j][0]));if(c.length){const[s,j]=pick(c);s.drawers[j]=["torch","item.torch.d"];n--}}}
     const JUNK=Array.from({length:10},(_,i)=>"junk."+i);
@@ -305,7 +290,6 @@ class Level{
       for(let y=1;y<S-1;y++)for(let x=1;x<S-1;x++)if(g[y][x]===1&&x%2!==y%2&&far(x,y,sc,2.5)){
         if(fi===0&&!(far(x,y,this.start,5)&&far(x,y,this.gate_c,SR+2.5)))continue;cand.push([x,y])}
       const ex=this.sc===0?[1,2][fi]:0,nc=this.cap(this.D.lvl.hides[fi],cand.length-ex,B.hides[fi]),w=this.spread(cand,nc+ex,[10,8,6,4,0]);if(!w)return false;w.forEach(([x,y],i)=>g[y][x]=i<nc?2:8)}
-    // ПАСХАЛКА: картинка easter.png на торцевой стене случайного свободного тупика (без stands и лестниц)
     this.easter=null;{const ec=[];
       for(let fi=0;fi<2;fi++){const fl=this.floors[fi],g=fl.grid;
         for(const[x,y]of this.dead(g)){
@@ -320,22 +304,22 @@ class Level{
       if(R()<.38||(x===1&&y===1)||(x===S-2&&y===S-2))fl.lamps.push([x+.5,y+.5]);
     this.cells=[];for(let y=1;y<S-1;y+=2)for(let x=1;x<S-1;x+=2)this.cells.push([x,y]);
     this.lift=[.5,1.5];this.doors=[[],[]];this.pon=new Set();
-    for(let fi=0;fi<2;fi++){const g=this.floors[fi].grid,cd=[];   // тяжёлые двери в проходах между клетками
+    for(let fi=0;fi<2;fi++){const g=this.floors[fi].grid,cd=[];
       for(let y=1;y<S-1;y++)for(let x=1;x<S-1;x++)if(g[y][x]===0&&x%2!==y%2&&far(x,y,sc,3)&&far(x,y,this.start,4)&&(fi||far(x,y,this.gate_c,SR+3)))cd.push([x,y]);
       const d=this.spread(cd,this.cap(this.D.lvl.doors[fi],cd.length,B.doors[fi]),[8,6,4,0]);if(!d)return false;d.forEach(([x,y])=>{g[y][x]=6;this.doors[fi].push([x,y])})}
-    for(let fi=0;fi<2;fi++){const fl=this.floors[fi],g=fl.grid,cd=[];   // стекло ("g") и капканы ("b")
+    for(let fi=0;fi<2;fi++){const fl=this.floors[fi],g=fl.grid,cd=[];
       for(const[x,y]of this.cells)if(g[y][x]===0&&far(x,y,sc,3)&&far(x,y,this.start,5)&&(fi||far(x,y,this.gate_c,SR+3))&&!fl.stands.some(n=>hyp(n.x-x-.5,n.y-y-.5)<1.5))cd.push([x,y]);
       const hz=this.spread(cd,8,[7,5,3,0]);if(!hz)return false;fl.haz=hz.map(([x,y],i)=>({x:x+.5,y:y+.5,t:i<2?"b":"g",cd:0,sprung:false}))}
-    {const st=this.start,dd=c=>hyp(c[0]+.5-st[0],c[1]+.5-st[1]),cs=this.cells.slice().sort((a,b)=>dd(a)-dd(b)),n0=cs.find(c=>dd(c)>=1)||cs[0],K=["spawn","cable","gate","lift"];   // динамики: первый у старта, остальные — случайные клетки
+    {const st=this.start,dd=c=>hyp(c[0]+.5-st[0],c[1]+.5-st[1]),cs=this.cells.slice().sort((a,b)=>dd(a)-dd(b)),n0=cs.find(c=>dd(c)>=1)||cs[0],K=["spawn","cable","gate","lift"];
       this.pa=[n0,...shuf(cs.filter(c=>c!==n0)).slice(0,7)].map((c,i)=>({x:c[0]+.5,y:c[1]+.5,f:0,key:"pa."+K[i%4],once:false}))}
     this.story();return true}
-  in_safe(x,y,f){return this.D.safe&&f===0&&hyp(x-this.gate_c[0],y-this.gate_c[1])<this.D.safeR}   // DIFF.safe=false (кошмар) → зон нет вообще
-  pass(v){return PASS(v)&&(v!==3||this.D.bash.on)}   // проходимость для монстров: закрытая дверь (3) — только если они умеют её ломать
+  in_safe(x,y,f){return this.D.safe&&f===0&&hyp(x-this.gate_c[0],y-this.gate_c[1])<this.D.safeR}
+  pass(v){return PASS(v)&&(v!==3||this.D.bash.on)}
   solid(x,y,f){const ix=Math.floor(x),iy=Math.floor(y);if(ix<0||iy<0||ix>=SZ||iy>=SZ)return true;{const v=this.floors[f].grid[iy][ix];return!(v===0||v===6||v===7)}}
   los(x0,y0,x1,y1,f){const n=Math.max(1,Math.floor(hyp(x1-x0,y1-y0)/.2));for(let i=1;i<n;i++){const t=i/n;if(this.solid(x0+(x1-x0)*t,y0+(y1-y0)*t,f))return false}return true}
   smoked(x0,y0,x1,y1,f){for(const s of this.smokes){if(s.f!==f)continue;const dx=x1-x0,dy=y1-y0,l2=dx*dx+dy*dy,t=l2?cl(((s.x-x0)*dx+(s.y-y0)*dy)/l2,0,1):0;
       if(hyp(x0+dx*t-s.x,y0+dy*t-s.y)<1.6)return true}return false}
-  losM(x0,y0,x1,y1,f){return this.los(x0,y0,x1,y1,f)&&!this.smoked(x0,y0,x1,y1,f)}   // los для монстров: дым блокирует
+  losM(x0,y0,x1,y1,f){return this.los(x0,y0,x1,y1,f)&&!this.smoked(x0,y0,x1,y1,f)}
   walls_between(x0,y0,x1,y1,f){const n=Math.max(1,Math.floor(hyp(x1-x0,y1-y0)/.2));let prev=this.solid(x0,y0,f),c=0;
     for(let i=1;i<=n;i++){const t=i/n,cur=this.solid(x0+(x1-x0)*t,y0+(y1-y0)*t,f);if(cur&&!prev)c++;prev=cur}return c}
   path_to(s,goal,f){const g=this.floors[f].grid,key=c=>c[0]*64+c[1],prev=new Map([[key(s),null]]),q=[s];let best=s,bd=(s[0]-goal[0])**2+(s[1]-goal[1])**2;
@@ -350,11 +334,8 @@ class Level{
     let o=all.filter(([c,d])=>d>=min&&ok(c));if(!o.length)o=all.filter(([c])=>ok(c));const c=pick(o)[0];return[c[0]+.5,c[1]+.5]}
 }
 
-// ---------------------------------------------------------------- монстр
-// Коридор финала: 3 клетки шириной по оси X (y = 19..21), по бокам — только двери (чётные k) и обои. Часть дверей распахнута в пустоту (6) — рядом с ними смерть.
-// Рисунок стен повторяется каждые FIN.P клеток, поэтому игрока периодически «переносим» назад на P (см. fin_shift) — коридор бесконечный.
 function makeFinalLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(1)),Lf=Object.create(Level.prototype),lamps=[],op=[];
-  for(let y=19;y<=21;y++)for(let x=1;x<=39;x++)g[y][x]=x===3?1:0;   // x=1..2 — комната монстров, x=3 — стенка с дверью, x>=4 — коридор
+  for(let y=19;y<=21;y++)for(let x=1;x<=39;x++)g[y][x]=x===3?1:0;
   g[20][3]=3;
   for(let x=6;x<=39;x++){const k=(x-6)%FIN.P;
     if(k%2===0){g[18][x]=3;g[22][x]=3}
@@ -365,17 +346,14 @@ function makeFinalLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(
     stairs:{x:-60,y:-60},stairs_exit:[[-60,-60,0],[-60,-60,0]],lift:[-99,-99],pon:new Set(),easter:null,code:"0000",sc:0,cells:[],
     floors:[{grid:g,stands:[],lamps,haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[op,[]]});
   return Lf}
-// Кабина лифта: 3×3 в центре сетки (пол x,y=19..21, стены 18 и 22). Дверь (3) — север (20,18), щиток (8) — запад (18,20), трещина — центр, винтовка — у южной стены.
-// cabin — рендер берёт текстуры лифта; hgt — низкий потолок (необязательное поле Level, по умолчанию 1).
 function makeLiftLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(1)),Lf=Object.create(Level.prototype);
   for(let y=19;y<=20;y++)for(let x=19;x<=20;x++)g[y][x]=0;
-  g[18][19]=g[18][20]=3;g[19][18]=8;   // кабина 2×2: дверь на две клетки, щиток на западе
-  Object.assign(Lf,{D:D||DIFF.hard,CD:{},mp:false,size:S,gate_floor:0,wedge:new Set(),smokes:[],start:[19.4,19.8],start_angle:0,gate_c:[-99,-99],   // старт на запад от трещины, лицом на восток
+  g[18][19]=g[18][20]=3;g[19][18]=8;
+  Object.assign(Lf,{D:D||DIFF.hard,CD:{},mp:false,size:S,gate_floor:0,wedge:new Set(),smokes:[],start:[19.4,19.8],start_angle:0,gate_c:[-99,-99],
     stairs:{x:-60,y:-60},stairs_exit:[[-60,-60,0],[-60,-60,0]],lift:[-99,-99],pon:new Set(),easter:null,code:"0000",sc:0,cells:[],crack:{x:20,y:20},cabin:true,hgt:.9,
-    items:[{k:"gun",x:20,y:20.75}],   // объекты-спрайты кабины (винтовка); пропадает при подборе
+    items:[{k:"gun",x:20,y:20.75}],
     floors:[{grid:g,stands:[],lamps:[[20,20]],haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[[],[]]});
   return Lf}
-// Маска трещин кабины 128×128 (на весь пол 2×2): значение = с какого удара видна линия
 const CRACKM=(()=>{const c=document.createElement("canvas");c.width=c.height=128;const g=c.getContext("2d",{willReadFrequently:true}),r=mulberry(12);g.lineCap="round";
   const out=new Uint8Array(16384);
   for(let st=4;st>=1;st--){g.clearRect(0,0,128,128);g.strokeStyle="#fff";
@@ -401,24 +379,24 @@ class Monster{
     while(this.path.length&&hyp(this.path[0][0]+.5-this.x,this.path[0][1]+.5-this.y)<.12)this.path.shift();
     if(!this.path.length)return true;
     {const nx=this.path[0],B=this.D.bash;if(L.floors[this.floor].grid[nx[1]][nx[0]]===3){
-      if(!B.on){this.path=[];this.goal=null;return false}   // двери не ломает (лёгкий): путь пересчитается в обход
+      if(!B.on){this.path=[];this.goal=null;return false}
       if(hyp(nx[0]+.5-this.x,nx[1]+.5-this.y)<1.15){
-        if(this.bash===0&&B.hits){this.bt=B.lead;this.bcnt=0;this.bneed=ri(B.hits[0],B.hits[1])}   // режим «N ударов»: сколько ударов выдержит эта дверь
+        if(this.bash===0&&B.hits){this.bt=B.lead;this.bcnt=0;this.bneed=ri(B.hits[0],B.hits[1])}
         this.bash+=dt;this.bt-=dt;if(this.bt<=0){this.bt=B.iv;this.bcnt++;this.g.door_bash(this,nx)}
-        const wm=L.wedge.has(this.floor+":"+nx[0]+":"+nx[1])?2.5:1;   // клин (wedge) усиливает дверь ×2.5
+        const wm=L.wedge.has(this.floor+":"+nx[0]+":"+nx[1])?2.5:1;
         if(B.hits?this.bcnt>=Math.ceil(this.bneed*wm):this.bash>=B.time*wm){this.bash=0;this.g.door_break(this.floor,nx)}return false}}this.bash=0}
     this.move(this.path[0][0]+.5,this.path[0][1]+.5,sp,dt);return false}
-  roam_near(dt,L,SP){const A=this.D.ai,c0=this.last_known;   // обыск: ходит по клеткам вокруг места пропажи игрока (кошмар)
+  roam_near(dt,L,SP){const A=this.D.ai,c0=this.last_known;
     if(this.roam&&!this.goto(this.roam[0],this.roam[1],SP*A.searchSp,dt,L))return;
     this.roam=null;for(let i=0;i<14;i++){const c=pick(L.cells),cx=c[0]+.5,cy=c[1]+.5;if(hyp(cx-c0[0],cy-c0[1])<=A.searchR&&!L.in_safe(cx,cy,this.floor)){this.roam=[cx,cy];return}}}
   update(dt,g){const L=g.level,P=g.mps[this.type],A=this.D.ai;this.g=g;this.stair_cd=Math.max(0,this.stair_cd-dt);this.grace=Math.max(0,this.grace-dt);
     this.slow=Math.max(0,this.slow-dt);this.rage=Math.max(0,this.rage-dt);this.ragecd=Math.max(0,this.ragecd-dt);
-    if(this.stun>0){this.stun-=dt;this.seen=false;return}   // оглушён вспышкой
+    if(this.stun>0){this.stun-=dt;this.seen=false;return}
     const mul=(this.rage>0?1.3:1)*(this.slow>0?.45:1)*(g.fstate==="long"?A.dark:1),SP=P.sp*mul,PT=P.pat*mul*(this.type===2&&this.patrol_stairs?1.35:1);
     let best=null,litT=null;
     for(const t of g.targets()){const s=this.floor===t.floor,d=s?hyp(t.x-this.x,t.y-this.y):99,sf=L.in_safe(t.x,t.y,t.floor),ok=s&&!t.hidden&&!sf,vk=t.shadow?.33:1;
       let sn=ok&&d<(t.torch?P.vt:P.vn)*vk&&L.losM(this.x,this.y,t.x,t.y,this.floor),hd=ok&&t.sprinting&&d<P.hr;
-      if(this.freeze>0&&ok&&(d<4.2||(t.torch&&d<P.vt&&L.losM(this.x,this.y,t.x,t.y,this.floor))))this.freeze=0;   // чёрный «оживает»
+      if(this.freeze>0&&ok&&(d<4.2||(t.torch&&d<P.vt&&L.losM(this.x,this.y,t.x,t.y,this.floor))))this.freeze=0;
       if(this.type===1&&ok&&t.torch&&t.angle!=null&&d<P.vt&&Math.abs(angD(t.angle,Math.atan2(this.y-t.y,this.x-t.x)))<.45&&L.losM(this.x,this.y,t.x,t.y,this.floor))litT=t;
       if(this.grace>0)sn=hd=false;
       const sc=this.sniff>0&&t.id===this.sniffId?3:sn?2:hd?1:0;
@@ -427,7 +405,7 @@ class Monster{
     const p=best.t,same=best.s,dist=best.d,seen=best.sn,heard=best.hd;this.seen=seen;
     if(this.type===1){if(litT&&this.ragecd<=0&&this.rage<=0){this.lit+=dt;if(this.lit>1.5){this.lit=0;this.rage=7;this.ragecd=20;this.state=CHASE;this.cross=false;this.lost_t=0;this.last_known=[litT.x,litT.y];g.rage_fx(this)}}else this.lit=Math.max(0,this.lit-dt*1.5)}
     if(this.cross&&same)this.cross=false;
-    if(seen){this.sawT+=dt;if(this.state===CHASE||this.sawT>=A.react){this.state=CHASE;this.cross=false;this.lost_t=0;this.last_known=[p.x,p.y]}}   // react: задержка реакции (лёгкий)
+    if(seen){this.sawT+=dt;if(this.state===CHASE||this.sawT>=A.react){this.state=CHASE;this.cross=false;this.lost_t=0;this.last_known=[p.x,p.y]}}
     else{this.sawT=Math.max(0,this.sawT-dt);if(heard&&this.state!==CHASE)this.alert([p.x,p.y])}
     if(this.sniff>0){this.sniff-=dt;if(best.sc===3){if(same){this.state=CHASE;this.lost_t=0;this.cross=false;this.last_known=[p.x,p.y]}else if(!this.cross)this.go_stairs(L)}}
     if(this.state===CHASE&&!same)this.go_stairs(L);
@@ -443,17 +421,16 @@ class Monster{
     else{
       if(!this.patrol_target){this.patrol_stairs=false;
         if(this.stair_cd<=0&&R()<(this.type===2?(same?.4:.7):(same?.12:.5))){this.patrol_target=[L.stairs.x,L.stairs.y];this.patrol_stairs=true}
-        else{this.patrol_target=[1.5,1.5];const wd=A.wanderP>0&&R()<A.wanderP;   // wd: «бродит» — цель рядом, а не на другом конце карты
+        else{this.patrol_target=[1.5,1.5];const wd=A.wanderP>0&&R()<A.wanderP;
           for(let i=0;i<(wd?40:20);i++){const c=pick(L.cells),cx=c[0]+.5,cy=c[1]+.5,dd=hyp(cx-this.x,cy-this.y);
             if(!L.in_safe(cx,cy,this.floor)&&(wd?dd>1.5&&dd<A.wanderR:dd>8)){this.patrol_target=[cx,cy];break}}
-          if(A.idleP>0&&R()<A.idleP)this.wait=rnd(A.idleT[0],A.idleT[1])}   // иногда останавливается (лёгкий)
-        if(this.type===0&&this.grace<=0&&!this.patrol_stairs&&R()<A.freezeP)this.freeze=rnd(5,9)}   // чёрный замирает в темноте
+          if(A.idleP>0&&R()<A.idleP)this.wait=rnd(A.idleT[0],A.idleT[1])}
+        if(this.type===0&&this.grace<=0&&!this.patrol_stairs&&R()<A.freezeP)this.freeze=rnd(5,9)}
       if(this.freeze<=0&&this.goto(this.patrol_target[0],this.patrol_target[1],PT,dt,L)){
         if(this.patrol_stairs){if(this.type===2&&R()<.5){this.wait=rnd(5,9);this.patrol_stairs=false;this.patrol_target=null}else this.change_floor(L)}else this.patrol_target=null}}
     if(same&&!p.hidden&&this.grace<=0&&dist<.75)g.hit(this,p)}
 }
 
-// ---------------------------------------------------------------- ресурсы рендера
 const world=document.createElement("canvas");world.width=RW;world.height=RH;
 const wctx=world.getContext("2d"),wimg=wctx.createImageData(RW,RH),u32=new Uint32Array(wimg.data.buffer),buf=new Uint8ClampedArray(RW*RH),zb=new Float32Array(RW),ROWBG=new Uint8Array(RH),chR=new Float32Array(RW*RH),chG=new Float32Array(RW*RH),chB=new Float32Array(RW*RH);
 const mkBGS=()=>[7,11].map(R=>{const a=new Uint8Array(RH+8),hor=(RH+8)>>1;for(let y=0;y<RH+8;y++){const dy=Math.abs(y-hor);
@@ -463,39 +440,34 @@ const VIG=new Float32Array(RW*RH);for(let y=0;y<RH;y++)for(let x=0;x<RW;x++){con
   a=Math.pow(cl((Math.sqrt(dx*dx*.8+dy*dy*1.1)-.45)/.85,0,1),1.6);VIG[y*RW+x]=1-Math.floor(a*235)/255}
 const GRAIN=Array.from({length:8},()=>{const a=new Uint8Array(RW*RH);for(let i=0;i<a.length;i++)a[i]=Math.random()*32;return a});
 const VAR=Array.from({length:256},()=>rnd(.88,1.06));
-// текстуры: положи рядом floor.png (пол, "02") и wall.png (стены, "24"); подойдут и имена 02.png / 24.png
 const TS=256,TEX={floor:null,wall:null,ceil:null,closet:null,door:null,gate:null,lift:null},TEXC={},TK={2:"closet",3:"door",4:"gate",5:"lift"};
-// ЦВЕТ: buf остаётся яркостью (вся прежняя логика света/тумана/зерна не тронута). Цвет картинок хранится отдельно как множители
-// каналов (цвет/яркость) в chR/chG/chB; в конце кадра пиксель = яркость × множитель. Нет цветных PNG или включён «ч/б» — множители не используются (прежний вид).
-let HASCOL=false,CCON=false;const CS=.02;   // в Uint8-массивах множитель хранится как value*50 (CS=1/50)
+let HASCOL=false,CCON=false;const CS=.02;
 function imgPix(im,w,h){const c=document.createElement("canvas");c.width=w;c.height=h;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,w,h);return g.getImageData(0,0,w,h).data}
 function chromaOf(d,n,useA){const r=new Uint8Array(n),g=new Uint8Array(n),b=new Uint8Array(n);let col=false;
   for(let i=0;i<n;i++){const R=d[i*4],G=d[i*4+1],B=d[i*4+2],L=.299*R+.587*G+.114*B+4,x=(R+4)/L,y=(G+4)/L,z=(B+4)/L;
     r[i]=Math.min(255,Math.round(x/CS));g[i]=Math.min(255,Math.round(y/CS));b[i]=Math.min(255,Math.round(z/CS));
     if((!useA||d[i*4+3]>8)&&(Math.abs(x-1)>.06||Math.abs(y-1)>.06||Math.abs(z-1)>.06))col=true}
   return col?{r,g,b}:null}
-function pcol(j,a,sp,i){const q=a/255,C=sp.cc;   // смешивание цвета спрайта с уже нарисованным (процедурный спрайт = нейтральный цвет)
+function pcol(j,a,sp,i){const q=a/255,C=sp.cc;
   if(C){chR[j]=chR[j]*(1-q)+C.r[i]*CS*q;chG[j]=chG[j]*(1-q)+C.g[i]*CS*q;chB[j]=chB[j]*(1-q)+C.b[i]*CS*q}
   else{chR[j]+=(1-chR[j])*q;chG[j]+=(1-chG[j])*q;chB[j]+=(1-chB[j])*q}}
-function loadTex(key,names,gain,abs){let i=0;const im=new Image();   // abs: яркость по самой картинке (×gain), иначе нормируется по среднему (как пол/стены)
+function loadTex(key,names,gain,abs){let i=0;const im=new Image();
   im.onload=()=>{try{const c=document.createElement("canvas");c.width=c.height=TS;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,TS,TS);
     const d=g.getImageData(0,0,TS,TS).data,a=new Float32Array(TS*TS);let m=0;for(let k=0;k<a.length;k++){a[k]=.299*d[k*4]+.587*d[k*4+1]+.114*d[k*4+2];m+=a[k]}m/=a.length;
     for(let k=0;k<a.length;k++)a[k]=abs?cl(a[k]/255*gain,.02,2.5):cl(1+(a[k]/m-1)*gain,.25,1.9);const C=chromaOf(d,a.length,false);TEXC[key]=C;if(C)HASCOL=true;TEX[key]=a}catch(e){}};
   im.onerror=()=>{if(++i<names.length)im.src=names[i]};im.src=names[0]}
 loadTex("floor",["floor.png","02.png","floor.jpg","02.jpg"],1.25);loadTex("wall",["wall.png","24.png","wall.jpg","24.jpg"],1.1);
-loadTex("ceil",["ceiling.png"],1.25);   // потолок: нормировка как у пола
-// Кабина лифта (L.cabin): свои текстуры. Нет lift_*.png — стены/пол/потолок берут обычные (фолбэк внутри loadTex). Нет lift_door/lift_panel — процедурная дверь/щиток.
+loadTex("ceil",["ceiling.png"],1.25);
 loadTex("lwall",["lift_wall.png","wall.png"],1.1);loadTex("lfloor",["lift_floor.png","floor.png"],1.25);loadTex("lceil",["lift_ceil.png","ceiling.png"],1.25);
 loadTex("ldoor",["lift_door.png"],2,true);loadTex("lpanel",["lift_panel.png"],2,true);
-for(const[k,f]of[["closet","closet.png"],["door","door.png"],["gate","gate.png"],["lift","lift.png"]])loadTex(k,[f],2,true);   // стены-объекты: яркость как в файле (серый 50% = как обычная стена)
-// ПАСХАЛКА: easter.png рядом с index.html. Нет файла — EGG.on остаётся false и ничего не рисуется.
+for(const[k,f]of[["closet","closet.png"],["door","door.png"],["gate","gate.png"],["lift","lift.png"]])loadTex(k,[f],2,true);
 const EGG={on:false,w:0,h:0,gy:null,al:null,u0:0,uw:1,v0:0,vh:1};
 (()=>{const im=new Image();im.onerror=()=>{};
   im.onload=()=>{try{const k=Math.min(1,256/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*k)),h=Math.max(1,Math.round(im.height*k));
     const c=document.createElement("canvas");c.width=w;c.height=h;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(im,0,0,w,h);
     const d=g.getImageData(0,0,w,h).data,gy=new Uint8Array(w*h),al=new Uint8Array(w*h);
     for(let i=0;i<w*h;i++){gy[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];al[i]=d[i*4+3]}
-    const ar=w/h,bw=ar>=1?.8:.8*ar,bh=ar>=1?.8/ar:.8;   // картинка вписана в квадрат стены 0.8x0.8 по центру
+    const ar=w/h,bw=ar>=1?.8:.8*ar,bh=ar>=1?.8/ar:.8;
     Object.assign(EGG,{w,h,gy,al,uw:bw,u0:(1-bw)/2,vh:bh,v0:(1-bh)/2,on:true})}catch(e){}};
   im.src="easter.png"})();
 function eggCol(c,top,h,wx,flip,gg){const E=EGG,u=((flip?1-wx:wx)-E.u0)/E.uw;if(u<0||u>=1)return;
@@ -523,13 +495,12 @@ const SPR_LOCUST=sprite(80,330,(g,w,h)=>{poly(g,[[.5,0],[.75,.05],[.88,.14],[.82
   g.beginPath();g.ellipse(w*.5,h*.12,w*.05,h*.012,0,0,7);g.fill()});
 Object.assign(SPR_LOCUST,{wu:.36,hu:1.12});
 const SPR_MONS=[SPR_MON,SPR_BOILED,SPR_LOCUST];
-// Скины игроков в мультиплеере. 0 — новый стандартный вид (player.png по-прежнему подменяет именно его).
 function skinSprite(kind){return Object.assign(sprite(120,440,(g,w,h)=>{
   const R=(x,y,a,b,c)=>{g.fillStyle=c;g.fillRect(x*w,y*h,a*w,b*h)},E=(x,y,a,b,c)=>{g.fillStyle=c;g.beginPath();g.ellipse(x*w,y*h,a*w,b*h,0,0,7);g.fill()},P=(p,c)=>poly(g,p,w,h,c);
   const C=[["#8a8a8a","#5c5c5c","#2a2a2a"],["#3c3c3c","#2b2b2b","#141414"],["#c8c8c8","#b0b0b0","#3a3a3a"],["#dedede","#4a4a4a","#202020"],["#a6a6a6","#a6a6a6","#262626"]][kind],[top,leg,boot]=C;
-  P([[.3,.55],[.49,.55],[.47,.94],[.33,.94]],leg);P([[.51,.55],[.7,.55],[.67,.94],[.53,.94]],leg);R(.29,.93,.19,.07,boot);R(.52,.93,.19,.07,boot);   // ноги и ботинки
-  P([[.24,.19],[.11,.24],[.05,.52],[.15,.53],[.26,.3]],top);P([[.76,.19],[.89,.24],[.95,.52],[.85,.53],[.74,.3]],top);E(.1,.545,.06,.022,boot);E(.9,.545,.06,.022,boot);   // руки
-  P([[.24,.18],[.76,.18],[.72,.56],[.28,.56]],top);R(.43,.15,.14,.04,"#777");E(.5,.095,.19,.065,"#b8b8b8");   // торс, шея, голова
+  P([[.3,.55],[.49,.55],[.47,.94],[.33,.94]],leg);P([[.51,.55],[.7,.55],[.67,.94],[.53,.94]],leg);R(.29,.93,.19,.07,boot);R(.52,.93,.19,.07,boot);
+  P([[.24,.19],[.11,.24],[.05,.52],[.15,.53],[.26,.3]],top);P([[.76,.19],[.89,.24],[.95,.52],[.85,.53],[.74,.3]],top);E(.1,.545,.06,.022,boot);E(.9,.545,.06,.022,boot);
+  P([[.24,.18],[.76,.18],[.72,.56],[.28,.56]],top);R(.43,.15,.14,.04,"#777");E(.5,.095,.19,.065,"#b8b8b8");
   for(const d of[-1,1])E(.5+d*.075,.09,.028,.011,"#101010");R(.45,.128,.1,.006,"#404040");
   if(kind===0){P([[.3,.06],[.34,.015],[.66,.015],[.7,.06]],"#e0e0e0");R(.25,.055,.5,.014,"#cfcfcf");R(.44,.025,.12,.022,"#fff");R(.3,.19,.07,.36,"#333");R(.63,.19,.07,.36,"#333");R(.28,.4,.44,.035,"#e8e8e8")}
   if(kind===1){P([[.3,.065],[.33,.02],[.67,.02],[.7,.065]],"#222");R(.3,.06,.4,.016,"#0c0c0c");P([[.3,.22],[.7,.22],[.68,.45],[.32,.45]],"#1a1a1a");R(.56,.25,.1,.03,"#d0d0d0");R(.28,.51,.44,.03,"#0e0e0e");R(.45,.51,.1,.03,"#999")}
@@ -564,32 +535,29 @@ const SPR_COT=sprite(160,34,(g,w,h)=>{g.fillStyle="#7e7e7e";g.fillRect(0,0,w,h*.
 const SPR_BIN=sprite(48,66,(g,w,h)=>{poly(g,[[.12,.14],[.88,.14],[.78,1],[.22,1]],w,h,"#8e8e8e");g.fillStyle="#c0c0c0";g.fillRect(w*.06,h*.05,w*.88,h*.11);
   g.fillStyle="#5a5a5a";for(const x of[.36,.5,.64])g.fillRect(w*x,h*.26,2,h*.62)});
 const SPR_CRACK=sprite(120,20,(g,w,h)=>{g.lineJoin=g.lineCap="round";const P=[[.14,.2],[.27,.7],[.4,.3],[.52,.8],[.66,.35],[.8,.7],[.92,.4],[1,.55]];
-  for(const[c,lw]of[["#b4b4b4",5],["#141414",2]]){g.strokeStyle=c;g.lineWidth=lw;g.beginPath();g.moveTo(2,h*.5);P.forEach(([x,y])=>g.lineTo(x*w,y*h));g.stroke()}});   // светлая кромка + тёмная сердцевина
-const SPR_LGUN=sprite(40,120,(g,w,h)=>{poly(g,[[.42,0],[.58,0],[.6,.62],[.4,.62]],w,h,"#9a9a9a");poly(g,[[.34,.5],[.66,.5],[.7,.62],[.3,.62]],w,h,"#5a5a5a");   // винтовка у стены: ствол, ствольная коробка, приклад
+  for(const[c,lw]of[["#b4b4b4",5],["#141414",2]]){g.strokeStyle=c;g.lineWidth=lw;g.beginPath();g.moveTo(2,h*.5);P.forEach(([x,y])=>g.lineTo(x*w,y*h));g.stroke()}});
+const SPR_LGUN=sprite(40,120,(g,w,h)=>{poly(g,[[.42,0],[.58,0],[.6,.62],[.4,.62]],w,h,"#9a9a9a");poly(g,[[.34,.5],[.66,.5],[.7,.62],[.3,.62]],w,h,"#5a5a5a");
   poly(g,[[.3,.62],[.7,.62],[.78,1],[.22,1]],w,h,"#6a4a3a");g.fillStyle="#d0d0d0";g.fillRect(w*.46,0,w*.08,h*.05)});
-const SPR_LHAND=sprite(60,70,(g,w,h)=>{poly(g,[[.22,1],[.78,1],[.8,.55],[.2,.55]],w,h,"#7c7c7c");   // рука из трещины: ладонь и четыре пальца
+const SPR_LHAND=sprite(60,70,(g,w,h)=>{poly(g,[[.22,1],[.78,1],[.8,.55],[.2,.55]],w,h,"#7c7c7c");
   for(const[x,t]of[[.2,.12],[.38,0],[.56,.05],[.74,.2]])poly(g,[[x,.6],[x+.14,.6],[x+.1,t],[x+.04,t]],w,h,"#9a9a9a")});
-const DECAL={drop:[.3,.2,SPR_DROP],mark:[.34,.62,SPR_MARK],door:[1,1,SPR_DOOR],glass:[.55,.1,SPR_GLASS],trap:[.5,.14,SPR_TRAP],wire:[.9,.06,SPR_WIRE],chair:[.5,.78,SPR_CHAIR],table:[1.7,.6,SPR_TABLE],cot:[1.7,.32,SPR_COT],cotw:[3,.32,SPR_COT],bin:[.5,.62,SPR_BIN],crack:[.9,.06,SPR_CRACK],gun:[.3,.6,SPR_LGUN],hand:[.3,.45,SPR_LHAND]};   // [ширина, высота, спрайт] в клетках
-// PNG-подмена спрайтов. Файл есть — объект спрайта меняется НА МЕСТЕ (ссылки в DECAL / SPR_MONS / SPR_STAIRS остаются верными),
-// размер на экране (wu/hu) и освещение прежние. Файла нет — остаётся процедурный спрайт, ошибок нет.
+const DECAL={drop:[.3,.2,SPR_DROP],mark:[.34,.62,SPR_MARK],door:[1,1,SPR_DOOR],glass:[.55,.1,SPR_GLASS],trap:[.5,.14,SPR_TRAP],wire:[.9,.06,SPR_WIRE],chair:[.5,.78,SPR_CHAIR],table:[1.7,.6,SPR_TABLE],cot:[1.7,.32,SPR_COT],cotw:[3,.32,SPR_COT],bin:[.5,.62,SPR_BIN],crack:[.9,.06,SPR_CRACK],gun:[.3,.6,SPR_LGUN],hand:[.3,.45,SPR_LHAND]};
 function pngSprite(file,sp,noEyes){const im=new Image();
   im.onload=()=>{try{const k=Math.min(1,256/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*k)),h=Math.max(1,Math.round(im.height*k)),d=imgPix(im,w,h),gy=new Uint8Array(w*h),al=new Uint8Array(w*h);
     for(let i=0;i<w*h;i++){gy[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];al[i]=d[i*4+3]}
     const cc=chromaOf(d,w*h,true);Object.assign(sp,{w,h,gy,al,cc});if(noEyes)delete sp.ey;if(cc)HASCOL=true}catch(e){}};
   im.onerror=()=>{};im.src=file}
 [["stand.png",SPR_STAND],["door_open.png",SPR_DOOR],["stairs_up.png",SPR_STAIRS[0]],["stairs_down.png",SPR_STAIRS[1]],["trap.png",SPR_TRAP],["wire.png",SPR_WIRE],["glass.png",SPR_GLASS],["mark.png",SPR_MARK],
- ["monster1.png",SPR_MON,1],["monster2.png",SPR_BOILED,1],["monster3.png",SPR_LOCUST,1],["player.png",SPR_PLY],["chair.png",SPR_CHAIR],["table.png",SPR_TABLE],["cot.png",SPR_COT],["bin.png",SPR_BIN],["lift_gun.png",SPR_LGUN],["lift_hand.png",SPR_LHAND],["lift_crack.png",SPR_CRACK]].forEach(a=>pngSprite(...a));   // 1 = убрать процедурные светящиеся глаза (они привязаны к силуэту)
+ ["monster1.png",SPR_MON,1],["monster2.png",SPR_BOILED,1],["monster3.png",SPR_LOCUST,1],["player.png",SPR_PLY],["chair.png",SPR_CHAIR],["table.png",SPR_TABLE],["cot.png",SPR_COT],["bin.png",SPR_BIN],["lift_gun.png",SPR_LGUN],["lift_hand.png",SPR_LHAND],["lift_crack.png",SPR_CRACK]].forEach(a=>pngSprite(...a));
 const JUMPS=[],JIMG=[];
 function buildJump(t,ok){const jimg=JIMG[t],c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d");g.fillStyle="#080808";g.fillRect(0,0,W,H);
   if(ok){const s=Math.max(W/jimg.width,H/jimg.height),w=jimg.width*s+1,h=jimg.height*s+1;g.drawImage(jimg,(W-w)/2,(H-h)/2,w,h)}
   else if(t){const red=t===1;g.fillStyle="#020202";g.fillRect(W*.3,H*.4,W*.4,H);g.fillStyle=red?"#7a1414":"#d6bfa0";g.beginPath();g.ellipse(W/2,H*.32,W*.12,H*.22,0,0,7);g.fill();g.fillStyle="#000";for(const d of[-1,1]){g.beginPath();g.ellipse(W/2+d*W*.045,H*.27,W*.02,H*.03,0,0,7);g.fill()}g.beginPath();g.ellipse(W/2,H*.42,W*(red?.06:.025),H*(red?.08:.05),0,0,7);g.fill()}else{g.fillStyle="#020202";g.fillRect(W*.3,H*.1,W*.4,H);g.fillStyle="#f0f0f0";for(const d of[-1,1]){g.beginPath();g.ellipse(W/2+d*W*.045,H*.2,W*.03,H*.035,0,0,7);g.fill()}}
   JUMPS[t]=c}
 
-// ---------------------------------------------------------------- сенсорный интерфейс
 class TouchUI{
   constructor(){this.sprint=false;this.reset()}
   reset(){this.js=null;this.look=null;this.last=0;this.dx=0;this.home=[190,540];this.base=this.home;this.knob=this.home;this.move=[0,0];this.bf={};this.acts=[]}
-  get B(){const b={e:[[1160,540],74,"E"],f:[[1160,370],52,"F"],use:[[1000,450],46,t("touch.use")],next:[[1160,230],38,">"],say:[[1085,150],32,"!"],sprint:[[1000,600],54,t("touch.sprint")],pause:[[1220,150],34,"II"],mark:[[1000,320],38,t("touch.mark")]};if(this.nomark)delete b.mark;if(this.fin)for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];if(this.lift){for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];   // лифт: свои 4 кнопки, пауза остаётся
+  get B(){const b={e:[[1160,540],74,"E"],f:[[1160,370],52,"F"],use:[[1000,450],46,t("touch.use")],next:[[1160,230],38,">"],say:[[1085,150],32,"!"],sprint:[[1000,600],54,t("touch.sprint")],pause:[[1220,150],34,"II"],mark:[[1000,320],38,t("touch.mark")]};if(this.nomark)delete b.mark;if(this.fin)for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];if(this.lift){for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];
   Object.assign(b,{shoot:[[1170,560],72,this.gun?tfin("lift.b.shoot","ВЫСТРЕЛ"):tfin("lift.b.take","ПОДОБРАТЬ")],jump:[[1010,600],62,tfin("lift.b.jump","ПРЫЖОК")],panel:[[1170,390],60,tfin("lift.b.panel","ЩИТОК")],stop:[[1000,440],68,tfin("lift.b.stop","СТОП-КРАН")]})}const S=SET.btnS;for(const n in b)b[n]=[b[n][0],b[n][1]*S,b[n][2]];return b}
   pop(){const d=this.dx;this.dx=0;return d}
   feed(kind,id,p){const[x,y]=p;
@@ -604,9 +572,7 @@ class TouchUI{
     const pr=Object.values(this.bf);for(const[n,[c,r,l]]of Object.entries(this.B)){const on=pr.includes(n)||(n==="sprint"&&this.sprint)||((n==="e"||n==="stop")&&eReady);
       ctx.globalAlpha=SET.btnA;circ(c[0],c[1],r,on?"rgba(255,255,255,.37)":"rgba(255,255,255,.125)",on?"rgba(255,255,255,.75)":"rgba(255,255,255,.47)",3);T(l,F(l.length===1?32:22,l.length===1),c[0],c[1],"#f5f5f5",1,SET.btnA)}}
 }
-// (кортеж B[n] = [центр, радиус, подпись])
 
-// ---------------------------------------------------------------- игра
 const keys=new Set();let mouseDX=0,locked=false;
 const lock=()=>{if(!TOUCH&&document.pointerLockElement!==cv)try{const p=cv.requestPointerLock();p&&p.catch&&p.catch(()=>{})}catch(e){}};
 const unlockMouse=()=>{if(document.pointerLockElement)document.exitPointerLock()};
@@ -614,24 +580,6 @@ const fs=()=>{const d=document.documentElement;if(document.fullscreenElement)doc
   d.requestFullscreen().then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock("landscape").catch(()=>{})).catch(()=>{})};
 
 
-// ======================================================================================================
-// ИГРОВЫЕ УСЛОВИЯ (режимы катки). Окно выбора открывается после выбора сложности.
-// Добавить режим = 1) строка в MODES  2) запись в CONDS (хуки — все необязательные)  3) строки cond.<id>, cond.<id>.d в lang.js.
-// Больше нигде править не надо. Спидран — отдельный флаг из меню сложности, с условиями комбинируется.
-//   MODES: solo — виден в одиночном меню, mp — виден в мультиплеере (хост выбирает в лобби, значение лежит в meta.cond).
-//   Game: this.cond — id условия, this.CD — его запись из CONDS, this.cs — состояние условия (сбрасывается в new_game).
-// Хуки CONDS (вызываются как this.hook(имя,...), this внутри хука = сама запись CONDS, первым аргументом приходит игра g):
-//   onStart(g)            — конец new_game (в т.ч. после рестарта)       onUpdate(g,dt) — каждый кадр, кроме паузы/«over»/«win»
-//   onDraw(g)             — после HUD (рисуем поверх мира)               onPlayerHit(g,m) — монстр поймал игрока; вернуть false = отменить
-//   checkWin(g)           — true → игрок побеждает (вызывается, пока он жив и в игре)
-//   exitLocked(g)         — ключ lang-строки, если ворота и лифт заперты; иначе falsy
-//   noiseLocal(g,x,y,f,rad,one) — вместо стандартной реакции монстров на шум (хост/одиночка); true = обработано
-//   onAct(g,вид,x,y,f)    — своё действие игрока: "drawer" (ящик), "door", "torch"       takeBlock(g,k) — ключ lang-строки, если предмет из ящика взять нельзя
-//   torchBlock(g)         — ключ lang-строки, если фонарь включить нельзя                  onEv(g,ev)     — сетевое событие неизвестного ядру типа (MP)
-//   light(g,dt)           — вместо стандартного update_light; true = свет обработан   shade(g,r) — вместо финального затемнения кадра; true = обработано
-// Данные CONDS: slots — число слотов инвентаря; swap — полный слот вытесняет старый предмет на пол; torchStand — фонарь-предмет лежит в ближайших тумбочках; noObj — нет цели побега (ключи/код/лифт, HUD целей скрыт); noFuse — предохранителя нет и он не чинит свет; noShort — режиссёр без короткого замыкания;
-//   torchSec — время жизни заряда фонаря; lvl — таблица лута (only / mulP, см. lootTable); winKey — заголовок экрана победы.
-// ======================================================================================================
 const MODES=[
   {id:"normal",nameKey:"cond.normal",descKey:"cond.normal.d",solo:true,mp:true},
   {id:"blackout",nameKey:"cond.blackout",descKey:"cond.blackout.d",solo:true,mp:true},
@@ -640,146 +588,124 @@ const MODES=[
   {id:"pack",nameKey:"cond.pack",descKey:"cond.pack.d",solo:true,mp:true},
   {id:"chaos",nameKey:"cond.chaos",descKey:"cond.chaos.d",solo:true,mp:true}];
 const condList=mp=>MODES.filter(m=>mp?m.mp:m.solo);
-const condOk=(id,mp)=>condList(mp).some(m=>m.id===id)?id:"normal";   // неизвестное/недоступное в этом режиме → «обычный»
-// Тёмный кадр: видно только в радиусе Rt вокруг игрока, у ХИС-палочек, фонарей союзников (MP) и во время вспышки (fl 0..1). amb — фоновая яркость.
+const condOk=(id,mp)=>condList(mp).some(m=>m.id===id)?id:"normal";
 function shadeDark(g,r,Rt,amb,fl){
   const{buf,zb,hor,cx,cy,dx_,dy_,plx,ply,pz}=r,p=g.player,src=g.glows.filter(o=>o.f===p.floor).map(o=>[o.x,o.y,3.8,Math.min(1,o.t/3)]);
   if(g.mp)NET.players.forEach(o=>{if(o.seen&&o.m===0&&o.torch&&o.floor===p.floor&&o!==g.spec)src.push([o.x,o.y,5,.7])});
   const rx=new Float32Array(RW),ry=new Float32Array(RW),kk=new Float32Array(RW);
   for(let c=0;c<RW;c++){const cm=2*c/RW-1;rx[c]=dx_+plx*cm;ry[c]=dy_+ply*cm;kk[c]=hyp(rx[c],ry[c])}
-  for(let y=0;y<RH;y++){const dy=y-hor,d0=dy>0?PROJ*(.5+pz)/dy:dy<0?PROJ*(.5-pz)/-dy:1e9;   // d0 — перпендикулярная дистанция до пола/потолка в этой строке
-    for(let c=0;c<RW;c++){const d=Math.min(d0,zb[c]);   // стена ближе плоскости пола → видим стену
+  for(let y=0;y<RH;y++){const dy=y-hor,d0=dy>0?PROJ*(.5+pz)/dy:dy<0?PROJ*(.5-pz)/-dy:1e9;
+    for(let c=0;c<RW;c++){const d=Math.min(d0,zb[c]);
       let m=amb+(Rt>0?Math.pow(Math.max(0,1-d*kk[c]/Rt),1.4):0)+(fl>0?fl*Math.pow(Math.max(0,1-d*kk[c]/9),1.2):0);
       for(const[sx,sy,sr,sa]of src){const q=Math.max(0,1-hyp(cx+rx[c]*d-sx,cy+ry[c]*d-sy)/sr);if(q>0)m+=q*q*sa}
       const i=y*RW+c;buf[i]*=Math.min(1,m)*VIG[i]}}
   return true}
 const CONDS={
   normal:{},
-  // ---------------------------------------------------------------- БЛЭКАУТ
   blackout:{
-    noFuse:true,noShort:true,torchSec:150,   // фонарь живёт 150 с вместо 90; предохранителя нет
-    lvl:{mulP:{battery:2}},                  // батарейки в тумбочках выпадают ровно вдвое чаще
+    noFuse:true,noShort:true,torchSec:150,
+    lvl:{mulP:{battery:2}},
     onStart(g){g.fstate="long";g.light=.03;g.ft=999;g.bo_done=true},
-    light(g){g.fstate="long";g.light=.03;g.ft=999;g.bo_done=true;return true},   // свет не мигает и не возвращается
-    shade(g,r){return shadeDark(g,r,g.player.torch?9:1.5,.012,0)}   // видно только в радиусе своего фонаря, ХИС-палочек и (в MP) фонарей союзников
+    light(g){g.fstate="long";g.light=.03;g.ft=999;g.bo_done=true;return true},
+    shade(g,r){return shadeDark(g,r,g.player.torch?9:1.5,.012,0)}
   },
-  // ---------------------------------------------------------------- ГЛУХАЯ ТИШИНА
   silence:{
-    RUN:1.2,HUM:4,   // период шума от бега и от горящего фонаря, сек
-    onStart(g){g.mps.forEach(P=>{P.vn=1.1;P.vt=1.4;P.hr=999});g.cs.run=0;g.cs.hum=0;if(!g.mp)g.notify(t("n.cond.silence"),6)},   // зрение — вплотную (убивают с .75), слух — вся карта
-    // любой шум слышат ВСЕ монстры обоих этажей (кроме гонящихся); с другого этажа идут к лестнице, меняют этаж и бредут к источнику
+    RUN:1.2,HUM:4,
+    onStart(g){g.mps.forEach(P=>{P.vn=1.1;P.vt=1.4;P.hr=999});g.cs.run=0;g.cs.hum=0;if(!g.mp)void 0},
     noiseLocal(g,x,y,f,rad,one){const L=g.level;if(L.in_safe(x,y,f))return true;
       const cost=m=>m.floor===f?hyp(m.x-x,m.y-y):60+hyp(m.x-L.stairs.x,m.y-L.stairs.y)+hyp(L.stairs.x-x,L.stairs.y-y);
       let a=g.monsters.filter(m=>m.state!==CHASE&&!(m.stun>0));if(one){a.sort((u,v)=>cost(u)-cost(v));a=a.slice(0,1)}
       for(const m of a){if(m.floor===f){m.nz=null;m.alert([x,y])}else{m.nz={x,y,f,t:25};if(!m.cross)m.go_stairs(L)}}
       return true},
-    onAct(g,k,x,y,f){g.noise(x,y,f,999);if(k==="torch")g.cs.hum=this.HUM},   // ящик, дверь, щелчок фонаря
+    onAct(g,k,x,y,f){g.noise(x,y,f,999);if(k==="torch")g.cs.hum=this.HUM},
     onUpdate(g,dt){const p=g.player,s=g.cs;
-      if(g.mode==="play"&&!p.hidden){   // свой шум: бег и гудение включённого фонаря (мультиплеер: хозяину уходит событие noise)
+      if(g.mode==="play"&&!p.hidden){
         s.run=Math.max(0,s.run-dt);if(p.sprinting&&p.moving&&s.run<=0){s.run=this.RUN;g.noise(p.x,p.y,p.floor,999)}
         s.hum=Math.max(0,s.hum-dt);if(p.torch&&s.hum<=0){s.hum=this.HUM;g.noise(p.x,p.y,p.floor,999)}}
       if(g.mp&&!NET.host)return;
-      const L=g.level;for(const m of g.monsters){const z=m.nz;if(!z)continue;z.t-=dt;   // отложенный шум с другого этажа
+      const L=g.level;for(const m of g.monsters){const z=m.nz;if(!z)continue;z.t-=dt;
         if(z.t<=0||m.state===CHASE){m.nz=null;continue}
         if(m.floor===z.f){m.nz=null;m.alert([z.x,z.y])}
         else if(hyp(m.x-L.stairs.x,m.y-L.stairs.y)<.8)m.change_floor(L)}}
   },
-  // ---------------------------------------------------------------- ОГРАНИЧЕННЫЙ РЮКЗАК
   pack:{
-    slots:1,swap:true,torchStand:true,   // 1 слот; новый предмет вытесняет старый на пол; фонарь лежит в ближайших тумбочках
-    onStart(g){g.cs.tor=false;if(!g.mp)g.notify(t("n.cond.pack"),7)},
+    slots:1,swap:true,torchStand:true,
+    onStart(g){g.cs.tor=false;if(!g.mp)void 0},
     torchBlock(g){return g.cs.tor?false:"n.pack.notorch"},
-    takeBlock(g,k){return k==="torch"&&g.cs.tor?"n.pack.havetorch":false},   // второй фонарь не берём — пусть достанется другим
-    shade(g,r){if(g.cs.tor||g.mode==="spec")return false;return shadeDark(g,r,0,.012,Math.min(1,g.flash_t*2.2))},   // без фонаря — тьма: только ХИС-палочки и вспышки
+    takeBlock(g,k){return k==="torch"&&g.cs.tor?"n.pack.havetorch":false},
+    shade(g,r){if(g.cs.tor||g.mode==="spec")return false;return shadeDark(g,r,0,.012,Math.min(1,g.flash_t*2.2))},
     onDraw(g){if(!g.cs.tor&&g.mode!=="spec")T(t("cond.pack.hud"),F(18),30,H-96,"#9a9a9a")}
   },
-  // ---------------------------------------------------------------- ХАОС
   chaos:{
     GAP:[30,45],BUFF:15,FUSE:3,
-    onStart(g){g.cs.t=rnd(this.GAP[0],this.GAP[1]);g.cs.last="";if(!g.mp)g.notify(t("n.cond.chaos"),6)},
-    onUpdate(g,dt){if(g.mp&&!NET.host)return;   // события запускает хост (или одиночка), остальные получают type:"chaos" через ev
+    onStart(g){g.cs.t=rnd(this.GAP[0],this.GAP[1]);g.cs.last="";if(!g.mp)void 0},
+    onUpdate(g,dt){if(g.mp&&!NET.host)return;
       if(!(g.mp?["play","drawers","keypad","pause","spec"]:["play","drawers","keypad"]).includes(g.mode))return;
       const s=g.cs;s.t-=dt;if(s.t<=0){s.t=rnd(this.GAP[0],this.GAP[1]);this.fire(g)}},
     onEv(g,ev){if(ev.type!=="chaos")return;if(g.mp&&NET.meta&&NET.meta.host&&ev.from!==NET.meta.host)return;this.apply(g,ev,false)},
-    doorList(L){const a=[];L.doors.forEach((d,f)=>d.forEach(([x,y])=>a.push([f,x,y])));return a},   // порядок одинаков у всех клиентов (карта по сиду) → в событии шлём индексы
-    build(g,k){const L=g.level;   // данные события или null, если сейчас его не провести (нет подходящих дверей / мест)
+    doorList(L){const a=[];L.doors.forEach((d,f)=>d.forEach(([x,y])=>a.push([f,x,y])));return a},
+    build(g,k){const L=g.level;
       if(k==="doors"){const all=this.doorList(L),st=all.map(([f,x,y])=>L.floors[f].grid[y][x]),nc=st.filter(v=>v===3).length,no=st.filter(v=>v===6).length;if(nc+no===0)return null;
-        const v=nc&&no?pick([3,6]):no?3:6,   // v — во что переводим двери: 3 закрыть, 6 открыть
+        const v=nc&&no?pick([3,6]):no?3:6,
           who=[g.player,...(g.mp?[...NET.players.values()].filter(r=>r.seen&&r.m===0):[])],
-          busy=(f,x,y)=>who.some(q=>q.floor===f&&hyp(q.x-x-.5,q.y-y-.5)<1.1)||g.monsters.some(m=>m.floor===f&&hyp(m.x-x-.5,m.y-y-.5)<1.3),   // не захлопываем двери на людях и монстрах
+          busy=(f,x,y)=>who.some(q=>q.floor===f&&hyp(q.x-x-.5,q.y-y-.5)<1.1)||g.monsters.some(m=>m.floor===f&&hyp(m.x-x-.5,m.y-y-.5)<1.3),
           ix=[];all.forEach(([f,x,y],i)=>{if(st[i]===(v===3?6:3)&&!busy(f,x,y))ix.push(i)});
         return ix.length?{type:"chaos",k,v,ix}:null}
       if(k==="crackers"){const c=[];for(const t0 of g.targets()){let n=0;for(let i=0;i<30&&n<2;i++){const q=pick(L.cells),X=q[0]+.5,Y=q[1]+.5,d=hyp(X-t0.x,Y-t0.y);if(d>2.5&&d<7&&!L.in_safe(X,Y,t0.floor)){c.push(X,Y,t0.floor);n++}}}
         return c.length?{type:"chaos",k,c}:null}
       if(k==="buff")return{type:"chaos",k,v:pick(["adr","stim"])};
-      return{type:"chaos",k}},   // swap
-    fire(g){let o=null;for(const k of shuf(["buff","swap","crackers","doors"].filter(e=>e!==g.cs.last))){o=this.build(g,k);if(o)break}   // подряд одно и то же не выпадает
+      return{type:"chaos",k}},
+    fire(g){let o=null;for(const k of shuf(["buff","swap","crackers","doors"].filter(e=>e!==g.cs.last))){o=this.build(g,k);if(o)break}
       if(!o)return;g.cs.last=o.k;this.apply(g,o,true);if(g.mp)NET.event(o)},
     snap(L,x,y,f){let b=[1.5,1.5],bd=1e9;for(const[cx,cy]of L.cells){const X=cx+.5,Y=cy+.5,d=hyp(X-x,Y-y);if(d<bd&&!L.in_safe(X,Y,f)){bd=d;b=[X,Y]}}return b},
     apply(g,ev,host){const p=g.player,L=g.level,k=ev.k;
       if(k==="doors"){const all=this.doorList(L);for(const i of Object.values(ev.ix||{})){const d=all[i];if(d)g.door_set(d[0],d[1],d[2],ev.v|0,false)}
-        blip("boom",.6,0);g.notify(t(ev.v===3?"n.chaos.close":"n.chaos.open"),4)}
-      else if(k==="buff"){if(g.mode!=="spec"&&g.mode!=="jumpscare"&&g.mpm===0){if(ev.v==="adr"){p.adr=this.BUFF;p.stamina=1;p.exhausted=false}else p.stim=this.BUFF}   // как предметы adren/stim, но на 15 с
-        g.notify(t(ev.v==="adr"?"n.chaos.adr":"n.chaos.stim"),5)}
-      else if(k==="swap"){g.notify(t("n.chaos.swap"),5);
-        if(["play","drawers","keypad","pause"].includes(g.mode)&&g.mpm===0){   // игрок: на другой этаж в ближайшую свободную точку
+        blip("boom",.6,0);void 0}
+      else if(k==="buff"){if(g.mode!=="spec"&&g.mode!=="jumpscare"&&g.mpm===0){if(ev.v==="adr"){p.adr=this.BUFF;p.stamina=1;p.exhausted=false}else p.stim=this.BUFF}
+        void 0}
+      else if(k==="swap"){void 0;
+        if(["play","drawers","keypad","pause"].includes(g.mode)&&g.mpm===0){
           if(g.mode==="drawers"||g.mode==="keypad")g.close();
           const nf=1-p.floor,sp=g.free_near(p.x,p.y,nf,2)||L.stairs_exit[nf].slice(0,2);
           p.hidden=false;p.hide_cd=.4;p.floor=nf;p.x=sp[0];p.y=sp[1];p.cam=[sp[0],sp[1]];p.moving=p.sprinting=false;p.z=p.vz=p.dash_t=0;g.fade=.8;g.interact=null}
-        if(host)for(const m of g.monsters){const nf=1-m.floor;m.nz=null;m.reposition(this.snap(L,m.x,m.y,nf),nf);m.grace=1.5}}   // монстры: тоже на другой этаж (хост; клиенты видят через pushMon)
+        if(host)for(const m of g.monsters){const nf=1-m.floor;m.nz=null;m.reposition(this.snap(L,m.x,m.y,nf),nf);m.grace=1.5}}
       else if(k==="crackers"){const c=Object.values(ev.c||{});
-        for(let i=0;i+2<c.length;i+=3){const x=+c[i],y=+c[i+1],f=c[i+2]|0;g.fx.push({x,y,f,t:this.FUSE,mine:!!host});g.snd3d("click",x,y,f,22,.9)}   // mine: шум от взрыва делает только хост/одиночка
-        g.notify(t("n.chaos.crackers"),4)}}
+        for(let i=0;i+2<c.length;i+=3){const x=+c[i],y=+c[i+1],f=c[i+2]|0;g.fx.push({x,y,f,t:this.FUSE,mine:!!host});g.snd3d("click",x,y,f,22,.9)}
+        void 0}}
   },
-  // ---------------------------------------------------------------- ВЫЖИВАНИЕ НА ВРЕМЯ
   timed:{
-    noObj:true,noFuse:true,winKey:"cond.timed.win",   // предохранителя в лоте нет → и долгого отключения света тут нет (onStart), иначе его нечем чинить
-    TOTAL:300,WAVES:4,AGGR:1.08,AGGR_SENSE:1.1,   // 5 минут; волна каждые 60 с; рост скорости/чувств монстров за волну
-    lvl:{only:{cracker:14,smoke:11,flash:9,adren:9,wedge:9,pills:8}},   // только расходники: петарды, дымовые, фотоаппараты, адреналин, клинья, таблетки
+    noObj:true,noFuse:true,winKey:"cond.timed.win",
+    TOTAL:300,WAVES:4,AGGR:1.08,AGGR_SENSE:1.1,
+    lvl:{only:{cracker:14,smoke:11,flash:9,adren:9,wedge:9,pills:8}},
     exitLocked(){return"n.cond.locked"},
-    onStart(g){g.cs.el=0;g.cs.wave=0;g.bo_done=true;if(!g.mp)g.notify(t("n.cond.timed"),6)},   // bo_done: долгих блэкаутов нет (мигания и короткие затухания остаются)
+    onStart(g){g.cs.el=0;g.cs.wave=0;g.bo_done=true;if(!g.mp)void 0},
     onUpdate(g,dt){const s=g.cs;s.el+=dt;const k=Math.min(this.WAVES,Math.floor(s.el/60));while(s.wave<k)this.wave(g,++s.wave)},
-    // волны: 1 и 3 — монстры агрессивнее; 2 — облава (режиссёр); 4 — и то и другое
-    wave(g,n){if(n%2===1||n===this.WAVES){g.mps.forEach(P=>{P.sp*=this.AGGR;P.pat*=this.AGGR;P.vt*=this.AGGR_SENSE;P.vn*=this.AGGR_SENSE;P.hr*=this.AGGR_SENSE});g.notify(t("n.cond.aggr"),5)}
-      if(n%2===0||n===this.WAVES){if(!g.mp||NET.host)g.start_raid()}},   // облаву запускает хост (или одиночка), остальные получают событие raid
-    checkWin(g){return g.cs.el>=this.TOTAL},   // в MP каждый, кто жив на нуле, побеждает сам; погибший уже в режиме наблюдателя
+    wave(g,n){if(n%2===1||n===this.WAVES){g.mps.forEach(P=>{P.sp*=this.AGGR;P.pat*=this.AGGR;P.vt*=this.AGGR_SENSE;P.vn*=this.AGGR_SENSE;P.hr*=this.AGGR_SENSE});void 0}
+      if(n%2===0||n===this.WAVES){if(!g.mp||NET.host)g.start_raid()}},
+    checkWin(g){return g.cs.el>=this.TOTAL},
     onDraw(g){const s=Math.ceil(Math.max(0,this.TOTAL-g.cs.el)),low=s<=30,bl=low&&Math.floor(g.t*2)%2===0;
       T(String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"),F(46,1),W/2,34,bl?"#ff6a5a":low?"#ffb0a5":"#f0f0f0",1);
       T(t("cond.timed.hud"),F(16),W/2,64,"#9a9a9a",1)}
   }
 };
 
-// ======================================================================================================
-// ФИНАЛ ПОБЕГА (только одиночная игра). Когда игрок выходит через ворота/лифт, победа наступает не сразу: он 3:20 бежит по странному коридору.
-// ТРЕК: положи final.mp3 (или .ogg/.wav) рядом с index.html. Он стартует вместе с финалом, и ВСЕ тайминги ниже считаются от его начала
-//   (время берётся с аудио-часов, пауза его не сбивает). Нет трека — вместо музыки воет сирена с красными пульсациями экрана.
-// Все числа — в секундах от начала трека (0:25 = 25). Менять можно только значения в FIN — логика читает их отсюда.
-// ======================================================================================================
 const FIN={
   A:25, B:29, C:78, D:115, E:140, F:143, END:200,
-    // 0:00–0:25 ждём (трек начался), без монстров · 0:25–0:29 катсцена: камера назад, дверь выломана, 3 монстра бегут · 0:29–1:18 погоня (красный фон)
-    // 1:18–1:55 красный→серый, всё замедляется, пульс, монолог · 1:55–2:20 красные вспышки, монолог · 2:20–2:23 серый, «Я выживу!» · 2:23–3:20 красные обои, препятствия · 3:20 победа
-  vp:3.9, walk:2.3, strafe:2.7,      // скорость бега (как спринт в игре) / шага до катсцены / в стороны
-  px0:14, door:3.5,                  // старт игрока и x двери, из которой выбегают монстры
-  runAt:2.0, breakAt:1.0, burst:4.9, // от начала катсцены: когда игрок побежал · когда ломается дверь · скорость монстров, выбежавших из неё
-  P:16, wrapAt:26, R:13, Rcut:15.5,  // период коридора, порог переноса, видимость (обычная / в катсцене)
-  openN:[4,12], openS:[8,14],        // какие двери (k=(x-6)%P) на северной / южной стене распахнуты в пустоту. Идти вдоль такой двери нельзя
-  // дистанция до ближайшего монстра, клеток: [сек, клеток]. Каждый следующий монстр дальше на gapStep. Ближе = напряжённее; подстроено под таймлайн музыки
+  vp:3.9, walk:2.3, strafe:2.7,
+  px0:14, door:3.5,
+  runAt:2.0, breakAt:1.0, burst:4.9,
+  P:16, wrapAt:26, R:13, Rcut:15.5,
+  openN:[4,12], openS:[8,14],
   gap:[[29,5.5],[45,6.5],[62,5],[78,5],[90,4],[115,3],[140,3],[143,5],[165,5.5],[200,4.5]], gapStep:1.2,
-  // окна, когда на пути лежат препятствия: [с, по, шаг между рядами в начале и в конце окна] (клеток)
   sp:[{a:31,b:66,s0:13,s1:9},{a:137,b:200,s0:9,s1:6.5}],
-  bump:.55, pulse:[78,115]           // оглушение от удара, сек · когда звучит пульс
+  bump:.55, pulse:[78,115]
 };
-// ЛИФТ (акт 2, только одиночная). Числа — только здесь.
-const LF={top:10,spd:.04,win:5,fade:1.2,pmax:100,   // верхний этаж · этажей/с · окно стоп-крана, с · затемнение в конце, с · питание, %
+const LF={top:10,spd:.04,win:5,fade:1.2,pmax:100,
   drain:.7,refill:50,shotCost:8,doorCost:6,reload:10,handWin:3,doorHold:2,hold:3,jam:3,back:.5,drop:3,fall:.4,hit:.5,face:.61,first:8,
-  // этапы по этажам (0–3, 4–6, 7–9): пауза между угрозами и время на реакцию. Угроза всегда одна: две сразу не приходят.
   st:[{gap:[18,24],types:["under"],under:4.5,door:5,hand:3},
       {gap:[13,18],types:["under","door"],under:4,door:5,hand:3},
       {gap:[9,13],types:["under","door","hand"],under:3,door:4,hand:2.5}]};
-// drain — питание/с в пути · refill — сколько даёт щиток за одно удержание hold · shotCost — цена выстрела · doorCost — питание/с при удержании двери doorHold секунд
-const tfin=(k,d)=>{let s;try{s=t(k)}catch(e){}return s&&s!==k?s:d};   // текст из lang.js (ключи fin.*), иначе встроенный русский
-// Монолог героя: [с, по, [[ключ, текст], ...]]. Время каждой реплики пропорционально её длине.
+const tfin=(k,d)=>{let s;try{s=t(k)}catch(e){}return s&&s!==k?s:d};
 const FSAY=[
   [79,114,[["fin.a0","Черт…"],["fin.a1","Ноги совсем ватные."],["fin.a2","Кажется, я бегу уже целую вечность."],["fin.a3","В легких горит так, будто я наглотался раскаленного песка, а в глазах все плывет"],
     ["fin.a4","Сердце колотится где-то в горле…"],["fin.a5","Сейчас упаду."],["fin.a6","Просто споткнусь о следующую кочку, и всё. Конец."],["fin.a7","Зачем я вообще сюда полез?"],
@@ -792,7 +718,7 @@ function finSub(tm){for(let si=0;si<FSAY.length;si++){const[a,b,L]=FSAY[si];if(t
     const w=L.map(r=>r[1].length+14),sum=w.reduce((x,y)=>x+y,0);let s=a;
     for(let i=0;i<L.length;i++){const e=s+(b-a)*w[i]/sum;if(tm<e)return{k:L[i][0],d:L[i][1],big:si===2,al:Math.min(1,(tm-s)/.3,(e-tm)/.4)};s=e}}
   return null}
-function heartbeat(v){if(!ac||ac.state!=="running")return;if(SND.sfx_pulse){playBuf(SND.sfx_pulse,v);return}   // sfx_pulse.mp3 — свой звук пульса, иначе синтез «тум-тум»
+function heartbeat(v){if(!ac||ac.state!=="running")return;if(SND.sfx_pulse){playBuf(SND.sfx_pulse,v);return}
   const t0=ac.currentTime;[0,.23].forEach((o,i)=>{const os=ac.createOscillator(),g=ac.createGain(),s=t0+o;os.type="sine";os.frequency.setValueAtTime(i?46:60,s);os.frequency.exponentialRampToValueAtTime(26,s+.2);
     g.gain.setValueAtTime(.0001,s);g.gain.linearRampToValueAtTime(v*(i?.75:1),s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+.24);os.connect(g);g.connect(sfxB);os.start(s);os.stop(s+.26)})}
 class Game{
@@ -801,51 +727,53 @@ class Game{
     const npl=this.mp?cl(NET.players.size+1,1,4):1,A=this.D.ai,gmf=A.spd*(1+.05*(npl-1));this.mps=MP.map(P=>({...P,sp:P.sp*gmf,pat:P.pat*gmf,vt:P.vt*A.vis,vn:P.vn*A.vis,hr:P.hr*A.hear}));const p=this.player={};this.reset_player();
     this.monsters=[0,1,2].map(t=>{const mf=pick([0,0,1]);return new Monster(L.far_cell(L.start,26,mf),mf,t,this.D)});
     const bo=rnd(this.D.light.at[0],this.D.light.at[1]);R=Math.random;this.maxl=this.D.lives;this.lives=this.maxl;this.stage="maze";this.route=null;this.actT=0;this.actLives=this.lives;console.info("[WN] stage: maze");this.bo_n=0;this.mpm=0;this.imm=0;this.spec=null;this.specI=0;this.sniff_t=this.D.sniff?rnd(this.D.sniff[0],this.D.sniff[1]):0;this.push_t=0;this.labels=[];this.keys=0;this.has_code=false;this.killer=0;this.bo_at=bo;this.bo_done=false;this.mode="play";this.questStage=0;this.noteDoc=null;this.modePrev=null;this.t=this.play_time=0;this.msg="";this.msg_t=0;
-    this.ui_stand=null;this.pad="";this.pad_msg="";this.shake=0;this.js_t=0;this.fade=1;this.interact=null;this.light=.9;this.fstate="normal";this.ft=rnd(this.D.light.first[0],this.D.light.first[1]);this.ftick=0;this._tm=null;
+    this.fly=[];this.drag=null;this.ui_stand=null;this.pad="";this.pad_msg="";this.shake=0;this.js_t=0;this.fade=1;this.interact=null;this.light=.9;this.fstate="normal";this.ft=rnd(this.D.light.first[0],this.D.light.first[1]);this.ftick=0;this._tm=null;
     this.inv={};this.slot=0;this.slots=[];this.glows=[];this.det_c=0;this.marks=[];this.markN=0;this.fx=[];this.drops=[];this.did=0;this.dropped=null;this.wires=[];this.wid=0;this.siren=0;this.siren_on=false;this.sirenT=0;this.sirenMine=false;this.gate_open=false;this.parts={gear:0,fuel:0};
     this.lift_on=false;this.lift_ready=false;this.lift_t=0;this.lift_c=0;this.lift_mine=false;this.hold=0;this.hum_t=0;this.wrong=0;this.ca=false;this.cb=false;
     this.dir_t=rnd(this.D.dir.gap[0],this.D.dir.gap[1]);this.raid=null;this.flash_t=0;this.strobe=0;this.sane=1;this.sane_c=0;this.lit=true;this.fear=false;this.ghost=null;this.ghost_t=rnd(8,14);this.step_t=rnd(6,12);this.say_t=0;this.sayI=0;
     this.pa_cd=0;this.pa_heard=new Set();this.paMsg="";this.paT=0;this.grab(true);this.stopLoops();this.hook("onStart")}
   reset_player(keepTorch){const L=this.level,p=this.player,tor=p.torch;Object.assign(p,{x:L.start[0],y:L.start[1],angle:L.start_angle,stamina:1,exhausted:false,sprinting:false,moving:false,
     hidden:false,hide_tile:null,hide_dir:0,hide_exit:[L.start[0],L.start[1]],look_off:0,cam:[L.start[0],L.start[1]],torch:!!keepTorch&&tor,bob_t:0,hide_cd:0,floor:0,z:0,vz:0,dash_t:0,dash_cd:0,adr:0,stim:0,shadow:0,trapped:0,charge:keepTorch&&p.charge!=null?p.charge:1,pills:0,det:0,mirror:0})}
-  get live(){return this.mode==="play"||this.mode==="final"||this.mode==="lift"}   // идёт ли игра (обычная, финал или лифт) — для автопаузы
-  get SL(){return this.CD.slots||SLOTS}   // число слотов (CONDS[..].slots), по умолчанию 5
+  get live(){return this.mode==="play"||this.mode==="final"||this.mode==="lift"}
+  get SL(){return this.CD.slots||SLOTS}
   grab(on){on?lock():unlockMouse()}
   notify(t,d){this.msg=t;this.msg_t=d||3}
-  hook(n,...a){if(this.fin||this.stage==="lift")return;const f=this.CD[n];return f?f.call(this.CD,this,...a):undefined}   // вызов хука игровых условий (см. CONDS); в лифте условия не работают
+  hook(n,...a){if(this.fin||this.stage==="lift")return;const f=this.CD[n];return f?f.call(this.CD,this,...a):undefined}
   stopLoops(){CH.lamp.stop();(this.monsters||[]).forEach(m=>{m.ch.a.stop();m.ch.b.stop()})}
-  update_audio(){if(!Object.keys(SND).length)return;const p=this.player,L=this.level,calm=(L.in_safe(p.x,p.y,p.floor)?.45:1)*(p.stim>0?.55:1)*(this.fin?(this.fin.t>=FIN.E?.2:.38):1);   // в финале монстры шумят тише — слышна музыка
+  update_audio(){if(!Object.keys(SND).length)return;const p=this.player,L=this.level,calm=(L.in_safe(p.x,p.y,p.floor)?.45:1)*(p.stim>0?.55:1)*(this.fin?(this.fin.t>=FIN.E?.2:.38):1);
     for(const m of this.monsters){const dx=m.x-p.x,dy=m.y-p.y,d=Math.max(.01,hyp(dx,dy));let muff,lat;
       if(m.floor===p.floor){muff=Math.pow(.28,L.walls_between(p.x,p.y,m.x,m.y,p.floor));lat=(-dx*Math.sin(p.angle)+dy*Math.cos(p.angle))/d}else{muff=.16;lat=0}
       let mon=Math.pow(Math.max(0,1-d/13),1.8)*calm*muff,run;
       if(m.state===CHASE){mon=Math.min(1,mon*1.5+.1*calm*muff);run=Math.pow(Math.max(0,1-d/16),1.4)*calm*muff}else run=Math.pow(Math.max(0,1-d/6),1.5)*.3*calm*muff;
       m.aud+=(mon-m.aud)*.15;m.aud_run+=(run-m.aud_run)*.15;
-      const ms=SET.monSnd?1:0,vl=(1-.8*Math.max(0,lat))*ms,vr=(1+.8*Math.min(0,lat))*ms;   // звуки монстров отключаются в настройках
+      const ms=SET.monSnd?1:0,vl=(1-.8*Math.max(0,lat))*ms,vr=(1+.8*Math.min(0,lat))*ms;
       if(m.type===0){loopSnd(m.ch.a,"monster",m.aud*vl,m.aud*vr);loopSnd(m.ch.b,"running",m.aud_run*vl,m.aud_run*vr)}
       else{const v=Math.max(m.aud*.4,m.aud_run);loopSnd(m.ch.b,m.type===1?"boiled":"locust",v*vl,v*vr)}}
     const lv=!SET.hum||this.fin||this.fstate==="long"?0:(this.fstate!=="normal"||this.strobe>0)?.9:.12;loopSnd(CH.lamp,"lamp",lv,lv)}
   update_prox(){const p=this.player,L=this.level;for(const m of this.monsters){if(m.floor!==p.floor){m.prox*=.8;continue}
     let v=Math.pow(Math.max(0,1-hyp(m.x-p.x,m.y-p.y)/10),1.2);if(v>0&&L.walls_between(p.x,p.y,m.x,m.y,p.floor))v*=.5;m.prox+=(v-m.prox)*.2}}
-  sched_bo(){const a=this.D.light.again;   // планирует следующее долгое отключение (bo_at). Без again — больше не будет
+  sched_bo(){const a=this.D.light.again;
     if(!a){this.bo_done=true;return}
-    this.bo_done=false;this.bo_n=(this.bo_n|0)+1;this.bo_at=this.play_time+a[0]+mulberry((this.seed||1)*31+this.bo_n*7919)()*(a[1]-a[0])}   // seed-RNG: в MP у всех одинаково
-  update_light(dt){if(this.hook("light",dt))return;const Lt=this.D.light;this.ft-=dt;if(!this.bo_done&&this.play_time>=this.bo_at){this.bo_done=true;this.fstate="long";this.ft=rnd(Lt.len[0],Lt.len[1]);this.light=.03;this.notify(t("n.light.out"),4)}
+    this.bo_done=false;this.bo_n=(this.bo_n|0)+1;this.bo_at=this.play_time+a[0]+mulberry((this.seed||1)*31+this.bo_n*7919)()*(a[1]-a[0])}
+  update_light(dt){if(this.hook("light",dt))return;
+    if(this.mp&&!NET.host){this.ft-=dt;if(this.fstate==="normal")this.light=.92;else if(this.fstate==="burst"){this.ftick-=dt;if(this.ftick<=0){this.ftick=rnd(.03,.1);this.light=pick([.05,.95,.3,.9,.1,.7])}}else this.light=.03;return}
+    const was=this.fstate;this.light_step(dt);if(this.mp&&this.fstate!==was)NET.event({type:"light",s:this.fstate,ft:+this.ft.toFixed(2)})}
+  light_step(dt){const Lt=this.D.light;this.ft-=dt;if(!this.bo_done&&this.play_time>=this.bo_at){this.bo_done=true;this.fstate="long";this.ft=rnd(Lt.len[0],Lt.len[1]);this.light=.03;void 0}
     if(this.fstate==="normal"){this.light=.92;if(this.ft<=0){this.fstate=R()<Lt.blackP?"blackout":"burst";this.ft=this.fstate==="burst"?rnd(Lt.burst[0],Lt.burst[1]):rnd(Lt.black[0],Lt.black[1])}}
     else if(this.fstate==="burst"){this.ftick-=dt;if(this.ftick<=0){this.ftick=rnd(.03,.1);this.light=pick([.05,.95,.3,.9,.1,.7])}if(this.ft<=0){this.fstate="normal";this.ft=rnd(Lt.gap[0],Lt.gap[1])}}
-    else{this.light=.03;if(this.ft<=0){if(this.fstate==="long"){this.fstate="burst";this.ft=rnd(Lt.back[0],Lt.back[1]);this.notify(t("n.light.back"),4);this.sched_bo()}else{this.fstate="normal";this.ft=rnd(Lt.gap[0],Lt.gap[1])}}}}
+    else{this.light=.03;if(this.ft<=0){if(this.fstate==="long"){this.fstate="burst";this.ft=rnd(Lt.back[0],Lt.back[1]);void 0;this.sched_bo()}else{this.fstate="normal";this.ft=rnd(Lt.gap[0],Lt.gap[1])}}}}
   kill(m,noJs){if(DBG.f(this,"god")||this.mode==="jumpscare"||this.mode==="spec"||this.mode==="win"||this.imm>0||this.mpm)return;if(this.hook("onPlayerHit",m)===false)return;this.killer=m?m.type:0;this.lives--;
     if(noJs){this.ui_stand=null;this.stopLoops();CH.final.stop();if(this.lives>0)this.respawn();else if(this.mp)this.die_mp();else{this.mode="over";this.grab(false)}return}
     this.mode="jumpscare";this.js_t=0;this.ui_stand=null;this.stopLoops();CH.final.stop();
     const sn=SND["scream_"+["","boiled","locust"][this.killer]]||SND.scream;vib([400,80,400]);if(sn&&SET.monSnd)CH.scream.play(sn,0,1,1)}
-  // ---- акты (DESIGN.md §7). Каркас: пока реально используются только "maze" и "final".
   setStage(name){this.stage=name;this.actT=0;this.actLives=this.lives;this.stopLoops();stopSiren();CH.scream.stop();
     this.fade=1;this.interact=null;this.ui_stand=null;this.hold=0;this.msg="";this.msg_t=0;
     if(name==="maze")showHud(this);else if(name!=="final")hideHud();console.info("[WN] stage:",name)}
-  act_restart(){console.info("[WN] act restart stub:",this.stage);this.new_game()}   // временно полный рестарт; акты 3–4 подключатся в промптах 9–11
-  respawn(){if(this.stage==="lift"&&this.lift_respawn){this.lift_respawn();return}   // лифт: продолжить с текущего этажа (промпт 7)
+  act_restart(){console.info("[WN] act restart stub:",this.stage);this.new_game()}
+  respawn(){if(this.stage==="lift"&&this.lift_respawn){this.lift_respawn();return}
     if(this.stage==="bunker"||this.stage==="forest"){this.act_restart();return}
     if(this.fin||this.stage==="final"){this.fin_init();return}const L=this.level;this.reset_player(true);this.sane=Math.max(this.sane,.6);if(this.mp)this.imm=4;else this.monsters.forEach(m=>{const mf=pick([0,0,1]);m.reposition(L.far_cell(L.start,26,mf),mf)});
-    this.mode="play";this.fade=1;this.notify(t("n.respawn"),4)}
+    this.mode="play";this.fade=1;void 0}
   cast(px,py,rdx,rdy){const g=this.level.floors[this.player.floor].grid;let mx=Math.floor(px),my=Math.floor(py);
     const ddx=rdx?Math.abs(1/rdx):1e30,ddy=rdy?Math.abs(1/rdy):1e30;let stx,sdx,sty,sdy,side=0,t;
     if(rdx<0){stx=-1;sdx=(px-mx)*ddx}else{stx=1;sdx=(mx+1-px)*ddx}if(rdy<0){sty=-1;sdy=(py-my)*ddy}else{sty=1;sdy=(my+1-py)*ddy}
@@ -861,15 +789,14 @@ class Game{
       if(d<1.7&&d>.8&&Math.abs(angD(Math.atan2(dy,dx),p.angle))<.6)return{k:"door",o:[x,y]}}}
     const[dist,t,,,mx,my]=this.cast(p.x,p.y,Math.cos(p.angle),Math.sin(p.angle));
     if(dist<1.6){if(t===2)return{k:"hide",o:[mx,my]};if(t===4)return{k:"gate"};if(t===5)return{k:"lift"};if(t===3)return{k:"door",o:[mx,my]};if(t===8)return{k:"panel",o:[mx,my]}}return null}
-  // ---- свободная точка для игрока (те же размеры, что в blocked(): стены, тумбочки, лестница)
   spot_free(x,y,f){const L=this.level,r=.22;
     for(const ox of[-r,r])for(const oy of[-r,r])if(L.solid(x+ox,y+oy,f))return false;
     for(const n of L.floors[f].stands)if(hyp(x-n.x,y-n.y)<.6)return false;
     return hyp(x-L.stairs.x,y-L.stairs.y)>=.55}
-  free_near(x,y,f,rad){let best=null,bd=1e9;   // ближайшая свободная точка (шаг .25) в радиусе rad клеток
+  free_near(x,y,f,rad){let best=null,bd=1e9;
     for(let oy=-rad;oy<=rad;oy+=.25)for(let ox=-rad;ox<=rad;ox+=.25){const d=hyp(ox,oy);if(d>rad||d>=bd)continue;if(this.spot_free(x+ox,y+oy,f)){best=[x+ox,y+oy];bd=d}}
     return best}
-  hide_spot(mx,my,dx,dy,f){const cx=mx+.5,cy=my+.5;   // 4 соседа шкафа: сторона входа, противоположная, боковые; иначе — радиус 2
+  hide_spot(mx,my,dx,dy,f){const cx=mx+.5,cy=my+.5;
     for(const[a,b]of[[dx,dy],[-dx,-dy],[-dy,dx],[dy,-dx]])if(this.spot_free(cx+a,cy+b,f))return[cx+a,cy+b];
     return this.free_near(cx,cy,f,2)}
   leave_hide(){const p=this.player,t0=p.hide_tile;let e=null,cx=p.x,cy=p.y;
@@ -880,7 +807,7 @@ class Game{
     if(k==="unhide"){if(p.hide_cd<=0)this.leave_hide()}
     else if(k==="hide"&&p.hide_cd<=0){const[mx,my]=it.o,cx=mx+.5,cy=my+.5,vx=p.x-cx,vy=p.y-cy;let dx,dy;
       if(Math.abs(vx)>Math.abs(vy)){dx=vx>0?1:-1;dy=0}else{dx=0;dy=vy>0?1:-1}
-      if(this.level.solid(cx+dx,cy+dy,p.floor)){const alt=[[-dx,-dy],[-dy,dx],[dy,-dx]].find(([a,b])=>!this.level.solid(cx+a,cy+b,p.floor));if(alt){dx=alt[0];dy=alt[1]}}   // смотрим в проход, а не в столб
+      if(this.level.solid(cx+dx,cy+dy,p.floor)){const alt=[[-dx,-dy],[-dy,dx],[dy,-dx]].find(([a,b])=>!this.level.solid(cx+a,cy+b,p.floor));if(alt){dx=alt[0];dy=alt[1]}}
       p.hidden=true;p.hide_tile=[mx,my];p.hide_dir=Math.atan2(dy,dx);p.hide_exit=[cx+dx,cy+dy];p.look_off=0;p.angle=p.hide_dir;p.x=cx;p.y=cy;
       p.cam=[cx+dx*.44,cy+dy*.44];p.hide_cd=.5;blip("hide",.5,0);if(this.mp&&!NET.host)NET.event({type:"hide",x:cx,y:cy,f:p.floor});this.monsters.forEach(m=>{
       if(m.state===CHASE&&m.seen&&hyp(m.x-cx,m.y-cy)<6.5){m.alert([cx,cy]);m.lurk=m.D.ai.lurk-.9}})}
@@ -903,34 +830,42 @@ class Game{
     else if(k==="drop")this.pick_drop(it.o)
     else if(k==="stairs")this.use_stairs()}
   use_stairs(){const p=this.player,L=this.level;p.floor=1-p.floor;let[ex,ey,a]=L.stairs_exit[p.floor];if(!this.spot_free(ex,ey,p.floor)){const s=this.free_near(ex,ey,p.floor,2);if(s){ex=s[0];ey=s[1]}}p.hidden=false;p.x=ex;p.y=ey;p.angle=a;p.cam=[ex,ey];
-    p.moving=p.sprinting=false;this.fade=1;this.interact=null;this.notify(t(p.floor?"n.stairs.up":"n.stairs.down"),2.5)}
-  open(i){const n=this.ui_stand;if(!n||n.opened[i])return;
-    {const k0=n.drawers[i][0],bk=this.hook("takeBlock",k0);if(bk){this.notify(t(bk),3);return}
-      if(USE.includes(k0)&&!this.inv[k0]&&this.slots.length>=this.SL&&!this.CD.swap){this.notify(t("n.slots.full",{n:this.SL}),3);return}}n.opened[i]=true;blip("drawer",.8,0);this.hook("onAct","drawer",n.x,n.y,this.player.floor);const k=n.drawers[i][0];if(this.mp){const f=this.player.floor,si=this.level.floors[f].stands.indexOf(n);if(si>=0)NET.event({type:"open",f,s:si,i})}
-    this.take(k,null,true,n.drawers[i][1])}
+    p.moving=p.sprinting=false;this.fade=1;this.interact=null;void 0}
+  open(i){const n=this.ui_stand;if(!n||n.opened[i])return;if(!n.shown)n.shown=[false,false];
+    if(!n.shown[i]){n.shown[i]=true;blip("drawer",.8,0);this.hook("onAct","drawer",n.x,n.y,this.player.floor);if(n.drawers[i][0]==="junk")this.pickDrawer(i);return}
+    this.pickDrawer(i)}
+  pickDrawer(i){const n=this.ui_stand;if(!n||n.opened[i])return;const k=n.drawers[i][0],bk=this.hook("takeBlock",k);if(bk){this.notify(t(bk),3);return}
+    if(USE.includes(k)&&!this.inv[k]&&this.slots.length>=this.SL&&!this.CD.swap){this.notify(t("n.slots.full",{n:this.SL}),3);return}
+    n.opened[i]=true;if(this.mp){const f=this.player.floor,si=this.level.floors[f].stands.indexOf(n);if(si>=0)NET.event({type:"open",f,s:si,i})}
+    const r=this.dr()[i];this.take(k,null,true,n.drawers[i][1]);
+    if(k!=="junk"){const j=this.slots.indexOf(k),to=j>=0?this.slotRect(j):rect(W-150,40,56,56);this.fly.push({k,x:r.x+r.w/2,y:r.y+r.h/2,tx:to.x+to.w/2,ty:to.y+to.h/2,t:0})}}
+  dragStart(p){const n=this.ui_stand;if(this.mode!=="drawers"||!n)return;this.dr().forEach((r,i)=>{if(inR(r,p)&&n.shown&&n.shown[i]&&!n.opened[i]&&n.drawers[i][0]!=="junk")this.drag={i,sx:p[0],sy:p[1],x:p[0],y:p[1]}})}
+  dragMove(p){if(this.drag){this.drag.x=p[0];this.drag.y=p[1]}}
+  dragEnd(p){const d=this.drag;if(!d)return;this.drag=null;if(this.mode!=="drawers")return;if(hyp(p[0]-d.sx,p[1]-d.sy)<12||!inR(this.dr()[d.i],p))this.pickDrawer(d.i)}
+  drawFly(){for(const a of this.fly){const q=Math.min(1,a.t/.45),e=q*q*(3-2*q);itemImg(a.k,a.x+(a.tx-a.x)*e,a.y+(a.ty-a.y)*e-Math.sin(q*Math.PI)*60,110-60*e)}}
   take(k,who,own,txt){if(own&&k!=="junk")blip("pickup",.8,0);if(own&&k&&k.indexOf("note.")===0){this.readNote(k);return}const L=this.level,sf=who?".o":".me",tp=(n,o)=>t("take."+n+sf,Object.assign({who:who},o));
-    if(k==="key"){this.keys++;this.notify(tp("key",{n:this.keys,max:KEYS}),this.keys<KEYS?3:5)}
-    else if(k==="code"){this.has_code=true;this.notify(tp("code",{code:L.code}),5)}
-    else if(k==="codeA"||k==="codeB"){this[k==="codeA"?"ca":"cb"]=true;this.notify(tp("frag",{txt:txt}),5)}
-    else if(k==="gear"||k==="fuel"){this.parts[k]++;this.notify(tp(k),4)}
-    else if(k==="torch"){if(own){this.cs.tor=true;this.notify(t("n.pack.torch"),5)}}   // фонарь-предмет (условие «рюкзак»): другим игрокам при чужом взятии ничего не приходит
-    else if(ITEMS[k]&&own){this.dropped=null;this.give(k,k==="flash"?3:k==="lockpick"?2:1);this.notify(t("take.item",{n:ITEMS[k].n,d:ITEMS[k].d})+(this.dropped?" "+t("n.pack.drop",{n:this.dropped}):""),4.5)}}
+    if(k==="key"){this.keys++;void 0}
+    else if(k==="code"){this.has_code=true;void 0}
+    else if(k==="codeA"||k==="codeB"){this[k==="codeA"?"ca":"cb"]=true;void 0}
+    else if(k==="gear"||k==="fuel"){this.parts[k]++;void 0}
+    else if(k==="torch"){if(own){this.cs.tor=true;void 0}}
+    else if(ITEMS[k]&&own){this.dropped=null;this.give(k,k==="flash"?3:k==="lockpick"?2:1);void 0}}
   close(){this.mode="play";this.ui_stand=null;this.grab(true)}
-  readNote(k){this.noteDoc=k;this.modePrev=this.mode;this.mode="note";if(k==="note.act")this.questStage=Math.max(this.questStage|0,2);this.grab(false)}   // читаем записку; акт дефектовки открывает цели лифта
-  closeNote(){this.mode=this.modePrev||"play";this.noteDoc=null;this.grab(this.live)}
+  readNote(k){this.noteDoc=k;this.modePrev=this.mode;this.mode="note";if(k==="note.act")this.questStage=Math.max(this.questStage|0,2);this.grab(false)}
+  closeNote(){this.mode=this.modePrev||"play";this.noteDoc=null;this.grab(this.mode==="play"||this.mode==="lift")}
   drawNote(){const d=this.noteDoc;ctx.fillStyle="rgba(0,0,0,.82)";ctx.fillRect(0,0,W,H);
     const pn=rect(W/2-280,H/2-292,560,584);box(pn,"#1a1a1a","#c8c8c8",3);
     T(t(d+".title"),F(24,1),W/2,pn.y+38,"#f0f0f0",1);
     const f=F(18),maxW=pn.w-64;let y=pn.y+82;
-    t(d+".body").split("\n").forEach(par=>{wrapT(par,f,maxW,6).forEach(ln=>{if(y<pn.y+pn.h-54){T(ln,f,pn.x+32,y,"#e6e6e6");y+=22}})});   // абзацы сохраняются
+    t(d+".body").split("\n").forEach(par=>{wrapT(par,f,maxW,6).forEach(ln=>{if(y<pn.y+pn.h-54){T(ln,f,pn.x+32,y,"#e6e6e6");y+=22}})});
     const nc=t("note.close"),hint=nc&&nc!=="note.close"?nc:(TOUCH?"коснись — закрыть":"E / Esc — закрыть");
     T(hint,F(20),W/2,pn.y+pn.h-24,"#9a938e",1)}
-  win(){if(this.mp){this.win_end();return}if(this.fin)return;this.fin_begin()}   // одиночная игра: сначала финал, победа — после него
+  win(){if(this.mp){this.win_end();return}if(this.fin)return;this.fin_begin()}
   win_end(){this.mode="win";this.stopLoops();blip("win",1,0);this.grab(false);if(this.mp){this.mpm=2;NET.event({type:"win"})}}
   submit(){const L=this.level;
     if(this.pad===L.code){this.mode="play";this.pad="";this.grab(true);this.start_siren(true)}
     else{this.pad="";this.pad_msg="pad.wrong";this.shake=.6;const gc=L.gate_c;this.noise(gc[0],gc[1],0,99,true);
-      if(++this.wrong>=3){this.wrong=0;this.noise(gc[0],gc[1],0,99);this.notify(t("n.alarm"),4)}}}
+      if(++this.wrong>=3){this.wrong=0;this.noise(gc[0],gc[1],0,99);void 0}}}
   kp(c){if(c==="<")this.pad=this.pad.slice(0,-1);else if(c==="X")this.close();else if(this.pad.length<4){this.pad+=c;this.pad_msg="";if(this.pad.length===4)this.submit()}}
   blocked(x,y){if(DBG.f(this,"noclip"))return DBG.oob(x,y);const L=this.level,f=this.player.floor,r=.22;for(const ox of[-r,r])for(const oy of[-r,r])if(L.solid(x+ox,y+oy,f))return true;
     for(const n of L.floors[f].stands)if(hyp(x-n.x,y-n.y)<.55)return true;return hyp(x-L.stairs.x,y-L.stairs.y)<.5}
@@ -950,7 +885,7 @@ class Game{
     else if(n>0){const sp=(p.sprinting?3.9:2.3)*(p.stim>0?1.2:1)*DBG.spd(this)*dt,dx=vx/n*sp,dy=vy/n*sp;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.bob_t+=dt*(p.sprinting?11:7)}
     p.cam=[p.x,p.y]}
   update(dt){this.t+=dt;this.actT=(this.actT||0)+dt;if(this.mode!==this._tm){this.touch.reset();this._tm=this.mode}
-    if(this.msg_t>0)this.msg_t-=dt;this.shake=Math.max(0,this.shake-dt);if(this.mode==="pause"&&!this.mp)return;
+    if(this.msg_t>0)this.msg_t-=dt;for(const a of this.fly)a.t+=dt;this.fly=this.fly.filter(a=>a.t<.45);this.shake=Math.max(0,this.shake-dt);if(this.mode==="pause"&&!this.mp)return;
     if(this.imm>0)this.imm-=dt;const m=this.mode;
     if(["play","drawers","keypad","spec","note"].includes(m)||(this.mp&&m==="pause")){this.play_time+=dt;this.fade=Math.max(0,this.fade-dt/1.4);m==="spec"?this.update_spec(dt):this.update_player(dt);this.update_light(dt);this.update_extra(dt);DBG.update(this,dt);
       if(!this.mp)this.monsters.forEach(mo=>mo.update(dt,this));this.update_prox();if(m==="play")this.interact=this.find_interact();this.update_audio()}
@@ -976,7 +911,7 @@ class Game{
     if(m==="play"||m==="final"||m==="lift")lock();
     else if(m==="spec"){if(!this.spec){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}else this.specI++}
     else if(m==="pause"||m==="over"||m==="win"){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}
-    else if(m==="drawers"){const r=this.dr();let hit=false;for(let i=0;i<2;i++)if(inR(r[i],p)){this.open(i);hit=true}
+    else if(m==="drawers"){const r=this.dr();let hit=false;for(let i=0;i<2;i++)if(inR(r[i],p)){hit=true;const n=this.ui_stand;if(!(n.shown&&n.shown[i]))this.open(i)}
       if(!hit&&(inR(this.closeR(),p)||!inR(this.panel(),p)))this.close()}
     else if(m==="note")this.closeNote();
     else if(m==="keypad"){for(const[l,r]of this.padKeys()[1])if(inR(r,p)){this.kp(l);break}}}
@@ -984,12 +919,11 @@ class Game{
     if(kind==="down"&&this.mode!=="lift")for(let i=0;i<this.SL;i++)if(this.slots[i]&&inR(this.slotRect(i),p)){if(this.slot===i)this.use_sel();else this.slot=i;return}
     this.touch.feed(kind,id,p);for(const a of this.touch.acts.splice(0)){
     if(a==="e"){if(this.mode==="lift")this.lift_e();else this.do_interact()}else if(a==="shoot")this.lift_shoot();else if(a==="jump")this.lift_jump();else if(a==="stop")this.lift_stop();else if(a==="panel"&&!this.lift_facing())this.notify(tfin("lift.n.face","ПОВЕРНИСЬ К ЩИТКУ"),2);else if(a==="f")this.toggle_torch();else if(a==="use")this.use_sel();else if(a==="next")this.cycle();else if(a==="say")this.say(this.sayI=((this.sayI|0)+1)%4);else if(a==="mark")this.mark();else if(a==="pause")this.pause(true)}}
-  // ---- мультиплеер
   mark(){const p=this.player;if(!this.D.marks||this.mode!=="play"||p.hidden||p.trapped>0)return;
     const near=this.marks.findIndex(m=>m.f===p.floor&&hyp(m.x-p.x,m.y-p.y)<1.2);
-    if(near>=0){this.marks.splice(near,1);blip("mark",.5,0);this.notify(t("n.mark.off"),1.5);return}
+    if(near>=0){this.marks.splice(near,1);blip("mark",.5,0);void 0;return}
     if(this.marks.length>=MAXM)this.marks.shift();
-    this.marks.push({x:p.x,y:p.y,f:p.floor,n:++this.markN});blip("mark",.7,0);this.notify(t("n.mark.on",{n:this.markN}),2.5)}
+    this.marks.push({x:p.x,y:p.y,f:p.floor,n:++this.markN});blip("mark",.7,0);void 0}
   jump(){const p=this.player,fn=this.mode==="final";if(!(fn||DBG.air(this))||!(fn||this.mode==="play")||p.hidden||p.z>0)return;p.vz=DBG.vz(this);p.z=.001}
   dash(){const p=this.player;if(!DBG.air(this)||this.mode!=="play"||p.hidden||p.z<=.02||p.dash_cd>0)return;p.dash_cd=2;p.dash_t=.3;blip("dash",.5,0);if(window.NET)NET.event({type:"dash"})}
   targets(){const p=this.player;if(!this.mp)return[p];const o=[];
@@ -997,7 +931,7 @@ class Game{
     NET.players.forEach(r=>{if(r.seen&&r.m===0&&!(r.imm>0))o.push({id:r.id,r,x:r.x,y:r.y,floor:r.floor,hidden:r.hidden,torch:r.torch,sprinting:r.sprinting,angle:r.angle,shadow:r.shadow})});return o}
   hit(m,p){if(p.r){p.r.imm=JT+4;NET.event({type:"kill",to:p.id,k:m.type})}else this.kill(m)}
   die_mp(){this.mpm=1;this.mode="spec";this.specI=0;this.spec=null;this.grab(false);const p=this.player;p.hidden=false;p.z=0;p.vz=0;
-    NET.event({type:"death"});this.notify(t("n.died"),4)}
+    NET.event({type:"death"});void 0}
   update_spec(dt){const p=this.player,a=[];NET.players.forEach(r=>{if(r.seen&&r.m===0)a.push(r)});a.sort((x,y)=>x.id<y.id?-1:1);
     if(!a.length){this.spec=null;return}this.specI=mod(this.specI,a.length);const r=this.spec=a[this.specI];
     p.x=r.x;p.y=r.y;p.angle=r.angle;p.floor=r.floor;p.torch=r.torch;p.hidden=!!r.hidden;p.cam=[r.x,r.y];p.moving=r.sprinting;p.sprinting=false;p.z=r.z||0}
@@ -1025,8 +959,8 @@ class Game{
       this.snd3d("open",n.x,n.y,ev.f,14,.5);break}
     case"dash":if(r)this.snd3d("dash",r.x,r.y,r.floor,16,.7);break;
     case"step":if(r)this.snd3d("step",r.x,r.y,r.floor,10,.4);break;
-    case"death":if(r)r.m=1;this.notify(t("n.ev.death",{who:who}),4);playBuf(SND.scream,.12);break;
-    case"win":if(r)r.m=2;this.notify(t("n.ev.win",{who:who}),5);break;
+    case"death":if(r)r.m=1;void 0;playBuf(SND.scream,.12);break;
+    case"win":if(r)r.m=2;void 0;break;
     case"kill":if(ev.to===NET.id)this.kill({type:ev.k|0});break;
     case"cracker":this.fx.push({x:ev.x,y:ev.y,f:ev.f,t:3,mine:false});break;
     case"wire":this.wires.push({x:ev.x,y:ev.y,f:ev.f,id:ev.id});break;
@@ -1035,14 +969,15 @@ class Game{
     case"noise":if(NET.host)this.noise_local(ev.x,ev.y,ev.f,ev.r,ev.one);break;
     case"door":this.door_set(ev.f,ev.x,ev.y,ev.v,false);this.snd3d("open",ev.x+.5,ev.y+.5,ev.f,16,.6);break;
     case"bash":this.snd3d("step",ev.x+.5,ev.y+.5,ev.f,22,1.4);break;
-    case"panel":{const key=ev.f+":"+ev.x+":"+ev.y;if(!L.pon.has(key)){L.pon.add(key);this.notify(t("n.ev.panel",{who:who,n:L.pon.size}),4);this.snd3d("open",ev.x+.5,ev.y+.5,ev.f,20,.8)}break}
+    case"panel":{const key=ev.f+":"+ev.x+":"+ev.y;if(!L.pon.has(key)){L.pon.add(key);void 0;this.snd3d("open",ev.x+.5,ev.y+.5,ev.f,20,.8)}break}
     case"haz":{const h=L.floors[ev.f].haz[ev.i];if(h){if(h.t==="b")h.sprung=true;else h.cd=8;this.snd3d("open",h.x,h.y,ev.f,22,1)}break}
     case"siren":this.start_siren(false);break;
     case"lift":this.start_lift(false);break;
     case"fuse":this.fix_light(false);break;
-    case"free":if(ev.to===NET.id){this.player.trapped=0;this.notify(t("n.ev.freed",{who:who}),3)}break;
-    case"raid":this.notify(t("n.raid",{f:ev.f+1}),5);break;
-    case"short":this.strobe=this.D.dir.shortLen;this.notify(t("n.short"),3);break;
+    case"light":{const was=this.fstate;this.fstate=ev.s;this.ft=+ev.ft||0;if(ev.s==="long"){this.bo_done=true;this.light=.03}else if(was==="long")this.sched_bo();break}
+    case"free":if(ev.to===NET.id){this.player.trapped=0;void 0}break;
+    case"raid":void 0;break;
+    case"short":this.strobe=this.D.dir.shortLen;void 0;break;
     case"say":if(r&&ev.i>=0&&ev.i<4){const p=this.player,dx=r.x-p.x,dy=r.y-p.y,rel=angD(Math.atan2(dy,dx),p.angle),same=r.floor===p.floor,
         ar=!same?"":Math.abs(rel)<.6?"↑":Math.abs(rel)>2.2?"↓":rel>0?"→":"←";
       this.notify(same?t("say.same",{who:who,ph:ph(ev.i),ar:ar,d:Math.round(hyp(dx,dy))}):t("say.other",{who:who,ph:ph(ev.i),f:r.floor+1}),4);blip("open",.4,cl(Math.sin(rel),-1,1))}break;
@@ -1053,28 +988,26 @@ class Game{
     case"hide":if(NET.host)this.monsters.forEach(m=>{if(m.floor===ev.f&&m.state===CHASE&&hyp(m.x-ev.x,m.y-ev.y)<6.5){m.alert([ev.x,ev.y]);m.lurk=m.D.ai.lurk-.9}});break;
     case"drop":if(ITEMS[ev.k]&&USE.includes(ev.k)&&!this.drops.some(d=>d.id===ev.id))this.drops.push({id:ev.id,x:+ev.x,y:+ev.y,f:ev.f|0,k:ev.k,c:ev.c|0});break;
     case"pick":this.drops=this.drops.filter(d=>d.id!==ev.id);break;
-    default:this.hook("onEv",ev)}}   // прочие события — хук условия (хаос шлёт type:"chaos")
-  // ---- предметы, события, сценарии
+    default:this.hook("onEv",ev)}}
   avail(){return this.slots}
   cycle(){this.wheel(1)}
   wheel(d){if(this.slots.length)this.slot=mod(this.slot+d,this.slots.length)}
   selSlot(i){if(i<this.slots.length)this.slot=i}
   give(k,n){if(USE.includes(k)&&!this.inv[k]){if(this.slots.length>=this.SL&&this.CD.swap)this.drop_all();this.slots.push(k)}this.inv[k]=(this.inv[k]|0)+n}
-  // ---- предметы на полу (CONDS[..].swap): занятый слот → старое летит на пол, его можно подобрать на E (в MP — события drop/pick)
   drop_all(){const p=this.player,nm=[];for(const k of this.slots){let x=p.x+Math.cos(p.angle)*.35,y=p.y+Math.sin(p.angle)*.35;if(this.level.solid(x,y,p.floor)){x=p.x;y=p.y}
       const d={id:(this.mp?NET.id:"s")+"_d"+(++this.did),x:+x.toFixed(2),y:+y.toFixed(2),f:p.floor,k,c:this.inv[k]|0};this.drops.push(d);
       if(this.mp)NET.event({type:"drop",id:d.id,x:d.x,y:d.y,f:d.f,k:d.k,c:d.c});nm.push(ITEMS[k].n);delete this.inv[k]}
     this.slots=[];this.slot=0;if(nm.length)this.dropped=nm.join(", ")}
   pick_drop(d){if(!this.drops.includes(d))return;this.drops=this.drops.filter(x=>x!==d);if(this.mp)NET.event({type:"pick",id:d.id});blip("pickup",.8,0);
-    this.dropped=null;this.give(d.k,d.c);this.notify(t("take.item",{n:ITEMS[d.k].n,d:ITEMS[d.k].d})+(this.dropped?" "+t("n.pack.drop",{n:this.dropped}):""),5)}
+    this.dropped=null;this.give(d.k,d.c);void 0}
   spend(k){const n=(this.inv[k]|0)-1;if(n>0)this.inv[k]=n;else{delete this.inv[k];const i=this.slots.indexOf(k);if(i>=0)this.slots.splice(i,1);this.slot=cl(this.slot,0,Math.max(0,this.slots.length-1))}}
   nearest_mon(){const p=this.player;let b=99;for(const m of this.monsters)if(m.floor===p.floor)b=Math.min(b,hyp(m.x-p.x,m.y-p.y));return b}
-  paSay(k,s){if(this.pa_heard.has(k)){s.once=true;return}if(this.pa_cd>0||this.nearest_mon()<6)return;   // кулдаун или монстр рядом — молчим, динамик ждёт
+  paSay(k,s){if(this.pa_heard.has(k)){s.once=true;return}if(this.pa_cd>0||this.nearest_mon()<6)return;
     this.pa_cd=20;this.pa_heard.add(k);s.once=true;const n=k.replace(".","_");
-    if(SND[n]){SND["sfx_"+n]=SND[n];this.snd3d(n,s.x,s.y,s.f,14,1.2)}   // алиас: blip() ищет sfx_+kind
+    if(SND[n]){SND["sfx_"+n]=SND[n];this.snd3d(n,s.x,s.y,s.f,14,1.2)}
     this.paMsg=t(k);this.paT=4}
   paTick(dt){const p=this.player;this.pa_cd=Math.max(0,this.pa_cd-dt);this.paT=Math.max(0,this.paT-dt);if(this.mode==="spec")return;
-    for(const s of(this.level.pa||[]))if(!s.once&&s.f===p.floor&&hyp(s.x-p.x,s.y-p.y)<2.5){this.paSay(s.key,s);if(this.pa_cd>0)break}}
+    for(const s of(this.level.pa||[]))if(!s.once&&s.f===p.floor&&hyp(s.x-p.x,s.y-p.y)<2.5){void 0;if(this.pa_cd>0)break}}
   mirror_target(){const p=this.player,L=this.level,want=["key","gear","fuel"];let best=null;
     for(let fl=0;fl<2;fl++)for(const n of L.floors[fl].stands)for(let j=0;j<2;j++){if(n.opened[j]||!want.includes(n.drawers[j][0]))continue;
       const same=fl===p.floor,tx=same?n.x:L.stairs.x,ty=same?n.y:L.stairs.y,d=hyp(tx-p.x,ty-p.y)+(same?0:1000);
@@ -1094,7 +1027,6 @@ class Game{
     else if(k==="flash"){this.flash_t=.45;if(this.mp)NET.event({type:"flash",x:+p.x.toFixed(2),y:+p.y.toFixed(2),a:+a.toFixed(2),f});if(!this.mp||NET.host)this.flash_apply(p.x,p.y,a,f);
       this.notify(t("use.flash",{n:this.inv.flash-1}),2)}
     else if(k==="wire"){const w={x:+p.x.toFixed(2),y:+p.y.toFixed(2),f,id:(this.mp?NET.id:"s")+"_"+(++this.wid)};this.wires.push(w);if(this.mp)NET.event({type:"wire",...w});this.notify(t("use.wire"),2)}
-    // ---- новые предметы
     else if(k==="bottle"){const[x,y]=land(7);this.fx.push({x,y,f,t:.35,mine:true,kind:"bottle"});ev("bottle",x,y);this.notify(t("use.bottle"),1.5)}
     else if(k==="glow"){this.glows.push({x:p.x,y:p.y,f,t:150});ev("glow",p.x,p.y);this.notify(t("use.glow"),3)}
     else if(k==="battery"){if(p.charge>=.99){this.notify(t("use.battery.full"),2);return}p.charge=Math.min(1,p.charge+.5);this.notify(t("use.battery",{p:Math.round(p.charge*100)}),2.5)}
@@ -1113,7 +1045,7 @@ class Game{
       p.mirror=4;this.sane=Math.max(0,this.sane-.25);this.notify(t("use.mirror"),3)}
     this.spend(k)}
   flash_apply(x,y,a,f){let hit=0;this.monsters.forEach(m=>{if(m.floor!==f)return;const dx=m.x-x,dy=m.y-y,d=hyp(dx,dy);
-      if(d<9&&Math.abs(angD(Math.atan2(dy,dx),a))<.6&&this.level.los(x,y,m.x,m.y,f)){m.stun=4;m.lurk=0;hit++}});if(hit&&this.mode==="play")this.notify(t("n.flash.hit"),2.5)}
+      if(d<9&&Math.abs(angD(Math.atan2(dy,dx),a))<.6&&this.level.los(x,y,m.x,m.y,f)){m.stun=4;m.lurk=0;hit++}});if(hit&&this.mode==="play")void 0}
   noise(x,y,f,rad,one){if(this.mp&&!NET.host){NET.event({type:"noise",x:+x.toFixed(2),y:+y.toFixed(2),f,r:rad,one:one?1:0});return}this.noise_local(x,y,f,rad,one)}
   noise_local(x,y,f,rad,one){if(this.hook("noiseLocal",x,y,f,rad,one))return;let a=this.monsters.filter(m=>m.floor===f&&hyp(m.x-x,m.y-y)<=rad*this.D.ai.hear);if(one){a.sort((u,v)=>hyp(u.x-x,u.y-y)-hyp(v.x-x,v.y-y));a=a.slice(0,1)}a.forEach(m=>m.alert([x,y]))}
   rage_fx(m){this.snd3d("dash",m.x,m.y,m.floor,18,.9)}
@@ -1123,49 +1055,49 @@ class Game{
     else if(v===6){if(hyp(p.x-x-.5,p.y-y-.5)<.9||this.monsters.some(m=>m.floor===f&&hyp(m.x-x-.5,m.y-y-.5)<1)){this.notify(t("n.door.block"),2);return}this.door_set(f,x,y,3,true);blip("door_close",.9,0);this.hook("onAct","door",x+.5,y+.5,f)}}
   door_bash(m,nx){if(m.floor===this.player.floor&&hyp(m.x-this.player.x,m.y-this.player.y)<7)vib(70);this.snd3d("step",nx[0]+.5,nx[1]+.5,m.floor,22,1.4);if(this.mp)NET.event({type:"bash",x:nx[0],y:nx[1],f:m.floor})}
   door_break(f,nx){this.door_set(f,nx[0],nx[1],7,true);this.snd3d("boom",nx[0]+.5,nx[1]+.5,f,26,1.2)}
-  panel_on(f,x,y){const L=this.level;L.pon.add(f+":"+x+":"+y);this.notify(t("n.panel.on",{n:L.pon.size}),4);blip("open",1,0);
+  panel_on(f,x,y){const L=this.level;L.pon.add(f+":"+x+":"+y);void 0;blip("open",1,0);
     this.noise(x+.5,y+.5,f,999,true);if(this.mp)NET.event({type:"panel",f,x,y})}
   start_siren(mine){if(this.siren_on||this.gate_open)return;this.siren_on=true;this.siren=Math.round(15*this.D.sirenMul);this.sirenT=0;this.sirenMine=mine;
-    this.notify(t("n.siren"),5);if(mine&&this.mp)NET.event({type:"siren"})}
-  start_lift(mine){if(this.lift_on||this.lift_ready)return;this.lift_on=true;this.lift_t=15;this.lift_c=0;this.lift_mine=mine;this.notify(t("n.lift.start"),5);if(mine&&this.mp)NET.event({type:"lift"})}
-  fix_light(mine){this.fstate="burst";this.ft=rnd(this.D.light.back[0],this.D.light.back[1]);this.light=.9;this.sched_bo();this.notify(t("n.fuse.fix"),4);if(mine&&this.mp)NET.event({type:"fuse"})}
+    void 0;if(mine&&this.mp)NET.event({type:"siren"})}
+  start_lift(mine){if(this.lift_on||this.lift_ready)return;this.lift_on=true;this.lift_t=15;this.lift_c=0;this.lift_mine=mine;void 0;if(mine&&this.mp)NET.event({type:"lift"})}
+  fix_light(mine){this.fstate="burst";this.ft=rnd(this.D.light.back[0],this.D.light.back[1]);this.light=.9;this.sched_bo();void 0;if(mine&&this.mp)NET.event({type:"fuse"})}
   use_lift(){const L=this.level;
     if(this.fstate==="long"&&!this.CD.noFuse&&(this.inv.fuse|0)>0){this.inv.fuse--;this.fix_light(true);return}
     const lk=this.hook("exitLocked");if(lk){this.notify(t(lk),3);return}
     if(this.lift_ready){this.win();return}
     if(this.lift_on){this.notify(t("n.lift.run",{s:Math.ceil(this.lift_t)}),2);return}
     const g=this.parts.gear,fu=this.parts.fuel;if(g<2||fu<1){this.notify(t("n.lift.need",{g:g,f:fu}),4);return}
-    if(this.mp)this.start_lift(true);else this.lift_begin()}   // MP остаётся как был
+    if(this.mp)this.start_lift(true);else this.lift_begin()}
   say(i){if(!this.mp||this.mode!=="play"||this.say_t>0||!NET.inGame||i<0||i>3)return;this.say_t=2;NET.event({type:"say",i});this.notify(t("say.me",{ph:ph(i)}),2)}
   director(){if(R()<this.D.dir.raidP||this.CD.noShort)this.start_raid();
-    else{this.strobe=this.D.dir.shortLen;this.notify(t("n.short"),3);if(this.mp)NET.event({type:"short"})}}
-  start_raid(){const ts=this.targets(),cnt=[0,0];ts.forEach(t=>{if(t.floor>=0)cnt[t.floor]++});   // облава: монстры стягиваются на этаж, где больше игроков (хост/одиночка)
-    const f=cnt[0]===cnt[1]?pick([0,1]):cnt[1]>cnt[0]?1:0;this.raid={f,t:20,k:0};this.notify(t("n.raid",{f:f+1}),5);if(this.mp)NET.event({type:"raid",f})}
-  update_extra(dt){const p=this.player,L=this.level,f=p.floor,host=!this.mp||NET.host,alive=this.mode!=="spec";this.paTick(dt);
+    else{this.strobe=this.D.dir.shortLen;void 0;if(this.mp)NET.event({type:"short"})}}
+  start_raid(){const ts=this.targets(),cnt=[0,0];ts.forEach(t=>{if(t.floor>=0)cnt[t.floor]++});
+    const f=cnt[0]===cnt[1]?pick([0,1]):cnt[1]>cnt[0]?1:0;this.raid={f,t:20,k:0};void 0;if(this.mp)NET.event({type:"raid",f})}
+  update_extra(dt){const p=this.player,L=this.level,f=p.floor,host=!this.mp||NET.host,alive=this.mode!=="spec";void 0;
     if(alive){p.adr=Math.max(0,p.adr-dt);p.stim=Math.max(0,p.stim-dt);p.shadow=Math.max(0,p.shadow-dt);p.trapped=Math.max(0,p.trapped-dt)}
     if(alive){p.pills=Math.max(0,p.pills-dt);p.det=Math.max(0,p.det-dt);p.mirror=Math.max(0,p.mirror-dt);
-      if(p.torch){p.charge=Math.max(0,p.charge-dt/(this.CD.torchSec||TORCH_SEC));if(p.charge<=0){p.torch=false;this.notify(t("n.torch.out"),3)}}
-      if(p.det>0){this.det_c-=dt;if(this.det_c<=0){this.det_c=1.6;blip("click",.5,0);this.noise(p.x,p.y,f,8)}}}   // писк слышат монстры в 8 клетках
+      if(p.torch){p.charge=Math.max(0,p.charge-dt/(this.CD.torchSec||TORCH_SEC));if(p.charge<=0){p.torch=false;void 0}}
+      if(p.det>0){this.det_c-=dt;if(this.det_c<=0){this.det_c=1.6;blip("click",.5,0);this.noise(p.x,p.y,f,8)}}}
     this.glows.forEach(g=>g.t-=dt);this.glows=this.glows.filter(g=>g.t>0);
     L.smokes.forEach(sm=>sm.t-=dt);L.smokes=L.smokes.filter(sm=>sm.t>0);
     this.flash_t=Math.max(0,this.flash_t-dt);this.strobe=Math.max(0,this.strobe-dt);this.say_t=Math.max(0,this.say_t-dt);
     if(this.strobe>0&&this.fstate!=="long")this.light=strobeL(this.t);
     for(const c of this.fx){c.t-=dt;if(c.t<=0){c.done=1;const b=c.kind==="bottle";
       this.snd3d(b?"step":"boom",c.x,c.y,c.f,b?12:28,b?.7:1.3);
-      if(c.mine){if(b)this.noise(c.x,c.y,c.f,7,true);else this.noise(c.x,c.y,c.f,15)}}}   // бутылка: радиус 7, только ближайший монстр
+      if(c.mine){if(b)this.noise(c.x,c.y,c.f,7,true);else this.noise(c.x,c.y,c.f,15)}}}
     this.fx=this.fx.filter(c=>!c.done);
     if(host){for(const w of this.wires)for(const m of this.monsters)if(!w.done&&m.floor===w.f&&hyp(m.x-w.x,m.y-w.y)<.6){w.done=1;m.slow=5;this.snd3d("open",w.x,w.y,w.f,24,1);
         if(this.mp)NET.event({type:"wirehit",id:w.id,x:w.x,y:w.y,f:w.f})}this.wires=this.wires.filter(w=>!w.done)}
     if(alive&&this.mode==="play"&&p.z<.2&&!DBG.f(this,"god"))L.floors[f].haz.forEach((h,i)=>{if(h.cd>0)h.cd-=dt;if(h.cd>0||h.sprung)return;const d=hyp(p.x-h.x,p.y-h.y);
-      if(h.t==="g"&&p.sprinting&&d<.8){h.cd=8;blip("glass",1,0);this.noise(h.x,h.y,f,18);this.notify(t("n.glass"),1.5);if(this.mp)NET.event({type:"haz",f,i})}
-      else if(h.t==="b"&&d<.55){h.sprung=true;p.trapped=2.5;p.sprinting=false;blip("trap",1,0);this.noise(h.x,h.y,f,18);this.notify(t("n.trap"),3);if(this.mp)NET.event({type:"haz",f,i})}});
+      if(h.t==="g"&&p.sprinting&&d<.8){h.cd=8;blip("glass",1,0);this.noise(h.x,h.y,f,18);void 0;if(this.mp)NET.event({type:"haz",f,i})}
+      else if(h.t==="b"&&d<.55){h.sprung=true;p.trapped=2.5;p.sprinting=false;blip("trap",1,0);this.noise(h.x,h.y,f,18);void 0;if(this.mp)NET.event({type:"haz",f,i})}});
     const il=this.interact,held=keys.has("KeyE")||(TOUCH&&Object.values(this.touch.bf).includes("e"));
     if(this.mode==="play"&&il&&il.k==="panel"&&!L.pon.has(f+":"+il.o[0]+":"+il.o[1])&&held){this.hold+=dt;if(this.hold>=3){this.hold=0;this.panel_on(f,il.o[0],il.o[1])}}else this.hold=Math.max(0,this.hold-dt*2);
     if(L.pon.size){this.hum_t-=dt;if(this.hum_t<=0){this.hum_t=2.6;for(const k of L.pon){const[pf,x,y]=k.split(":").map(Number);this.snd3d("step",x+.5,y+.5,pf,11,.7)}}}
     if(this.siren_on){this.siren-=dt;this.sirenT-=dt;if(this.sirenT<=0){this.sirenT=3;this.snd3d("siren",L.gate_c[0],L.gate_c[1],0,40,.5);if(this.sirenMine)this.noise(L.gate_c[0],L.gate_c[1],0,45)}
-      if(this.siren<=0){this.siren_on=false;this.siren=0;this.gate_open=true;this.notify(t("n.gate.open"),5)}}
+      if(this.siren<=0){this.siren_on=false;this.siren=0;this.gate_open=true;void 0}}
     if(this.lift_on){this.lift_t-=dt;this.lift_c-=dt;if(this.lift_c<=0){this.lift_c=2.4;this.snd3d("lift",L.lift[0],L.lift[1],0,40,.9);if(this.lift_mine)this.noise(L.lift[0],L.lift[1],0,40)}
-      if(this.lift_t<=0){this.lift_on=false;this.lift_ready=true;this.notify(t("n.lift.ready"),5)}}
+      if(this.lift_t<=0){this.lift_on=false;this.lift_ready=true;void 0}}
     if(host){this.dir_t-=dt;if(this.dir_t<=0&&this.mode==="play"){this.dir_t=rnd(this.D.dir.gap[0],this.D.dir.gap[1]);this.director()}
       if(this.raid){const r=this.raid;r.t-=dt;r.k-=dt;if(r.k<=0){r.k=4;const ts=this.targets().filter(t=>t.floor===r.f);
         for(const m of this.monsters){if(m.floor!==r.f){if(m.state!==CHASE&&!m.cross)m.go_stairs(L)}else if(m.state!==CHASE&&ts.length){const t=pick(ts);m.alert([t.x+rnd(-3.5,3.5),t.y+rnd(-3.5,3.5)])}}}
@@ -1184,46 +1116,45 @@ class Game{
   spawn_ghost(){const p=this.player,L=this.level;for(let k=0;k<8;k++){const a=p.angle+rnd(-.5,.5),d=rnd(5.5,8),x=p.x+Math.cos(a)*d,y=p.y+Math.sin(a)*d;
       if(!L.solid(x,y,p.floor)&&L.los(p.x,p.y,x,y,p.floor)){this.ghost={x,y,f:p.floor,t:2.2,type:0};return}}}
   wob(){const p=this.player;if(this.fin)return 0;return(this.sane<.5?Math.sin(this.t*1.9)*.035*(1-this.sane*2):0)+(p.stim>0?Math.sin(this.t*23)*.008:0)+(p.pills>0?Math.sin(this.t*3.1)*.03*Math.min(1,p.pills/2):0)}
-  // ---- ФИНАЛ (таймлайн и числа — в таблице FIN)
   fin_begin(){this.stopLoops();CH.scream.stop();this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;stopSiren();
     this.light=.95;this.fstate="normal";this.strobe=0;this.flash_t=0;this.sane=1;this.interact=null;this.ui_stand=null;this.touch.fin=true;
-    if(TOUCH){const b=$el("btn-jump");if(b)b.style.display="block"}   // кнопка прыжка на тач-экране
+    if(TOUCH){const b=$el("btn-jump");if(b)b.style.display="block"}
     this.fin_init()}
   fin_init(){this.setStage("final");this.level=makeFinalLevel(this.D);this.reset_player();
     const music=!!(SND.final&&ac&&ac.state==="running");
-    this.monsters=[0,1,2].map(ty=>{const m=new Monster([-99,-99],-1,ty,this.D);m.state=CHASE;m.grace=0;return m});   // floor -1: монстры скрыты, пока не выломана дверь
+    this.monsters=[0,1,2].map(ty=>{const m=new Monster([-99,-99],-1,ty,this.D);m.state=CHASE;m.grace=0;return m});
     this.fin={t:0,t0:music?ac.currentTime:0,music,obs:[],nextX:null,shake:0,broke:false,stag:0,push:0,beat:0,pulseT:0,sirT:0,bumped:null,R:FIN.R};
     if(music)CH.final.play(SND.final,0,1.6,1.6);
     this.imm=0;this.fade=1;this.msg="";this.msg_t=0;this.mode="final";this.grab(true)}
-  fin_yaw(tm){const a=FIN.A,e=x=>x*x*(3-2*x);   // камера: назад (0:25–0:26), держит, возвращается вперёд к 0:28.6
+  fin_yaw(tm){const a=FIN.A,e=x=>x*x*(3-2*x);
     if(tm<a)return 0;if(tm<a+1)return Math.PI*e(tm-a);if(tm<a+2.2)return Math.PI;if(tm<a+3.6)return Math.PI*(1-e((tm-a-2.2)/1.4));return 0}
-  fin_mult(tm){if(tm<FIN.C)return 1;if(tm<FIN.C+10)return 1-.55*(tm-FIN.C)/10;if(tm<FIN.D)return .45;   // скорость игрока и монстров: замедление 1:18–1:28, потом постепенно возвращается
+  fin_mult(tm){if(tm<FIN.C)return 1;if(tm<FIN.C+10)return 1-.55*(tm-FIN.C)/10;if(tm<FIN.D)return .45;
     if(tm<FIN.E)return .45+.35*(tm-FIN.D)/(FIN.E-FIN.D);if(tm<FIN.F)return .8+.2*(tm-FIN.E)/(FIN.F-FIN.E);return 1}
   fin_gap(tm){const g=FIN.gap;if(tm<=g[0][0])return g[0][1];
     for(let i=1;i<g.length;i++)if(tm<=g[i][0]){const a=g[i-1],b=g[i];return a[1]+(b[1]-a[1])*(tm-a[0])/(b[0]-a[0])}return g[g.length-1][1]}
-  fin_look(){const Z=this.fin,tm=Z.t,sg=(a,b,x)=>cl((x-a)/(b-a),0,1);let red=0;   // g — цвет всего кадра (красный фон), w — цвет стен (красные обои)
-    if(tm<FIN.C)red=1;else if(tm<FIN.D)red=1-sg(FIN.C,FIN.D,tm);else if(tm<FIN.E){const s=Math.sin(tm*6.4);red=.9*(s>0?s*s:0)}else if(tm>=FIN.F)red=sg(FIN.F,FIN.F+1.5,tm);   // 2:23–3:20 — красный кадр, как в начале (без красных обоев)
+  fin_look(){const Z=this.fin,tm=Z.t,sg=(a,b,x)=>cl((x-a)/(b-a),0,1);let red=0;
+    if(tm<FIN.C)red=1;else if(tm<FIN.D)red=1-sg(FIN.C,FIN.D,tm);else if(tm<FIN.E){const s=Math.sin(tm*6.4);red=.9*(s>0?s*s:0)}else if(tm>=FIN.F)red=sg(FIN.F,FIN.F+1.5,tm);
     if(tm>=FIN.pulse[0]&&tm<FIN.pulse[1])red=Math.min(1,red+Z.beat*.12);
     return{g:red>.01?[1+.8*red,1-.7*red,1-.76*red]:null,w:null}}
-  fin_hit(x,y){const Z=this.fin,p=this.player;if(this.blocked(x,y))return true;   // true — туда нельзя (стена или препятствие); мусорный бак вместо этого сдвигается
+  fin_hit(x,y){const Z=this.fin,p=this.player;if(this.blocked(x,y))return true;
     for(const o of Z.obs){if(o.gone)continue;
       if(o.k==="bin"){const d=hyp(x-o.x,y-o.y),rr=o.r+.22;
         if(d<rr){const nx=d?(o.x-x)/d:1,ny=d?(o.y-y)/d:0,bx=x+nx*rr,by=cl(y+ny*rr,19+o.r,22-o.r);
-          if(hyp(x-bx,y-by)<rr-.03)return true;   // бак упёрся в стену
+          if(hyp(x-bx,y-by)<rr-.03)return true;
           o.x=bx;o.y=by;Z.push=.2}
         continue}
-      if(o.low&&p.z>.15)continue;   // перепрыгнули низкое
+      if(o.low&&p.z>.15)continue;
       if(Math.abs(x-o.x)<o.hx+.22&&Math.abs(y-o.y)<o.hy+.22){Z.bumped=o;return true}}
     return false}
   fin_bump(){const Z=this.fin;if(Z.bumped&&Z.stag<=.05){Z.stag=FIN.bump;Z.shake=.6;blip("step",1,0);vib(40)}}
   fin_shift(){const Z=this.fin,p=this.player,P=FIN.P;p.x-=P;p.cam=[p.x,p.y];for(const m of this.monsters)m.x-=P;for(const o of Z.obs)o.x-=P;if(Z.nextX!=null)Z.nextX-=P}
   fin_row(x){const Z=this.fin,ln=[19.5,20.5,21.5],kk=mod(Math.floor(x)-6,FIN.P),near=a=>a.some(v=>[-3,-2,-1,0,1,2].some(d=>mod(kk+d,FIN.P)===v)),dg=[near(FIN.openN),false,near(FIN.openS)];
     const kinds=Z.t>=FIN.F?["chair","chair","table","table","cot","cot","bin","dbl","cotw"]:["chair","chair","table","table","cot","bin","dbl"];
-    for(let n=0;n<10;n++){const kind=pick(kinds),up=Math.random()<.5,bl=[false,false,false];let o=[];   // bl — какие полосы занято; обязательно остаётся полоса без препятствия и без «открытой двери»
+    for(let n=0;n<10;n++){const kind=pick(kinds),up=Math.random()<.5,bl=[false,false,false];let o=[];
       if(kind==="chair"){const i=ri(0,2);o=[{k:"chair",x,y:ln[i]+rnd(-.1,.1),hx:.25,hy:.25}];bl[i]=true}
       else if(kind==="bin"){const i=ri(0,2);o=[{k:"bin",x,y:ln[i],r:.27}];bl[i]=true}
       else if(kind==="table"||kind==="cot"){const y=up?19.95:21.05;o=[kind==="table"?{k:"table",x,y,hx:.35,hy:.85}:{k:"cot",x,y,hx:.22,hy:.85,low:true}];bl[up?0:2]=bl[1]=true}
-      else if(kind==="cotw")o=[{k:"cotw",x,y:20.5,hx:.22,hy:1.5,low:true}];   // кровать во весь коридор — только прыжком
+      else if(kind==="cotw")o=[{k:"cotw",x,y:20.5,hx:.22,hy:1.5,low:true}];
       else{const f=ri(0,2);for(let i=0;i<3;i++)if(i!==f){o.push({k:"chair",x:x+rnd(-.3,.3),y:ln[i],hx:.25,hy:.25});bl[i]=true}}
       if([0,1,2].some(i=>!bl[i]&&!dg[i])){Z.obs.push(...o);return}}}
   fin_spawn(tm){const Z=this.fin,p=this.player,w=FIN.sp.find(s=>tm>=s.a&&tm<s.b);
@@ -1232,16 +1163,14 @@ class Game{
     if(Z.nextX==null)Z.nextX=p.x+22;
     for(let g=0;g<4&&Z.nextX<p.x+22;g++){this.fin_row(Z.nextX);Z.nextX+=w.s0+(w.s1-w.s0)*(tm-w.a)/(w.b-w.a)+rnd(-1,1)}}
   update_final(dt){const Z=this.fin,p=this.player,L=this.level,tc=TOUCH?this.touch:null,k=c=>keys.has(c)?1:0,A=FIN.A,B=FIN.B;
-    Z.t+=dt;if(Z.music&&ac.state==="running"){const a=ac.currentTime-Z.t0;Z.t+=(a-Z.t)*Math.min(1,dt*6)}   // время идёт по аудио-часам трека (мягкая подгонка)
+    Z.t+=dt;if(Z.music&&ac.state==="running"){const a=ac.currentTime-Z.t0;Z.t+=(a-Z.t)*Math.min(1,dt*6)}
     const tm=Z.t;if(tm>=FIN.END){this.win_end();return}
     this.fade=Math.max(0,this.fade-dt/1.4);Z.shake=Math.max(0,Z.shake-dt*1.6);Z.stag=Math.max(0,Z.stag-dt);Z.push=Math.max(0,Z.push-dt);Z.beat=Math.max(0,Z.beat-dt*3);
     Z.R=FIN.R+(FIN.Rcut-FIN.R)*cl(tm-(A-1),0,1)*cl(1-(tm-(B+1))/2,0,1);
     const cut=tm>=A&&tm<A+3.6,run=tm>=A+FIN.runAt,ramp=run?cl((tm-A-FIN.runAt)/.5,0,1):0,mult=this.fin_mult(tm);
-    // обзор: мышь/стрелки/правый палец; ограничен ±40° вокруг направления бега. Во время катсцены камеру ведёт сценарий
     let turn=mouseTurn(dt)*.0024*SET.sens+(k("ArrowRight")-k("ArrowLeft"))*2*dt;mouseDX=0;if(tc)turn+=tc.pop()*.005*SET.sens;
     p.look_off=cut?p.look_off*Math.pow(.02,dt):cl(p.look_off+turn,-.7,.7);p.angle=this.fin_yaw(tm)+p.look_off;
     p.hide_cd=Math.max(0,p.hide_cd-dt);if(p.z>0||p.vz>0){p.vz-=7*dt;p.z+=p.vz*dt;if(p.z<=0){p.z=0;p.vz=0}}
-    // движение: до катсцены — шаг (W/S, A/D); дальше бежит САМ вперёд, игрок уклоняется A/D и прыгает пробелом
     let mv=(k("KeyW")||k("ArrowUp"))-(k("KeyS")||k("ArrowDown")),st=k("KeyD")-k("KeyA");if(tc){mv-=tc.move[1];st+=tc.move[0]}
     let vx=0,vy=0;if(!run)vx=cut?0:cl(mv,-1,1)*FIN.walk;else vx=FIN.vp*mult*ramp*(Z.stag>0?.35:1)*(Z.push>0?.55:1);
     if(!cut)vy=cl(st,-1,1)*FIN.strafe*(.5+.5*mult);
@@ -1251,75 +1180,72 @@ class Game{
     if(!run)p.x=cl(p.x,FIN.px0,FIN.px0+2.5);
     p.moving=Math.abs(vx)+Math.abs(vy)>.05;p.sprinting=false;p.bob_t+=p.moving?dt*(run?11*mult*ramp:7):0;p.cam=[p.x,p.y];
     if(run&&p.x>FIN.wrapAt)this.fin_shift();
-    // 0:26 — дверь выламывается, монстры выбегают (в катсцене они бегут по сценарию)
     if(!Z.broke&&tm>=A+FIN.breakAt){Z.broke=true;L.floors[0].grid[20][3]=7;Z.shake=1.2;blip("boom",1,0);blip("door_close",1,0);
       this.monsters.forEach((m,i)=>{m.floor=0;m.x=FIN.door-1.3-i*.5;m.y=[20.5,19.7,21.3][i];m.state=CHASE;m.stun=0;m.freeze=0})}
     if(Z.broke){const vb=FIN.vp*mult;
       this.monsters.forEach((m,i)=>{
         if(tm<B)m.x+=FIN.burst*dt;
-        else{const gap=p.x-m.x,gt=this.fin_gap(tm)+i*FIN.gapStep;m.x+=vb*cl(1+(gap-gt)*.12,.82,1.14)*dt}   // держатся на дистанции из таблицы; после удара игрока она сокращается и восстанавливается медленно
+        else{const gap=p.x-m.x,gt=this.fin_gap(tm)+i*FIN.gapStep;m.x+=vb*cl(1+(gap-gt)*.12,.82,1.14)*dt}
         const ty=cl(p.y+[0,-.8,.8][i],19.5,21.5);m.y+=cl(ty-m.y,-1.4*dt,1.4*dt)});
       if(tm>=B-.3)for(const m of this.monsters)if(p.x-m.x<.9&&Math.abs(m.y-p.y)<.9){this.kill(m);return}}
-    // распахнутая дверь убивает того, кто идёт вдоль неё (полоса у стены)
     if(run&&!cut){const gd=L.floors[0].grid,ix=Math.floor(p.x);
       for(let q=ix-1;q<=ix+1;q++)if(Math.abs(p.x-q-.5)<.75&&((gd[18][q]===6&&p.y<19.85)||(gd[22][q]===6&&p.y>21.15))){this.kill(null);return}}
     this.fin_spawn(tm);
     if(tm>=FIN.pulse[0]&&tm<FIN.pulse[1]){Z.pulseT-=dt;if(Z.pulseT<=0){Z.pulseT=1.15-.35*(tm-FIN.pulse[0])/(FIN.pulse[1]-FIN.pulse[0]);Z.beat=1;heartbeat(.9)}}
-    if(!Z.music){Z.sirT-=dt;if(Z.sirT<=0){Z.sirT=1.9;blip("siren",.9,0)}}   // нет трека — сирена
+    if(!Z.music){Z.sirT-=dt;if(Z.sirT<=0){Z.sirT=1.9;blip("siren",.9,0)}}
     this.update_prox();this.update_audio()}
   hud_final(){const Z=this.fin,tm=Z.t;
     for(let i=0;i<this.maxl;i++)heart(40+i*42,38,30,i<this.lives?"#ebebeb":"#373737");
-    const cb=tm>=FIN.A-.5&&tm<FIN.B+.4?Math.min(1,(tm-FIN.A+.5)/.6,(FIN.B+.4-tm)/.5):0;if(cb>0){const bh=Math.floor(78*cb);ctx.fillStyle="#000";ctx.fillRect(0,0,W,bh);ctx.fillRect(0,H-bh,W,bh)}   // кино-полосы в катсцене
+    const cb=tm>=FIN.A-.5&&tm<FIN.B+.4?Math.min(1,(tm-FIN.A+.5)/.6,(FIN.B+.4-tm)/.5):0;if(cb>0){const bh=Math.floor(78*cb);ctx.fillStyle="#000";ctx.fillRect(0,0,W,bh);ctx.fillRect(0,H-bh,W,bh)}
     if(tm<FIN.A)T(tfin("fin.hint",TOUCH?"Стик — уклоняться · кнопка — прыжок":"A / D — уклоняться · Пробел — прыжок"),F(22),W/2,H-60,"#a0a0a0",1,cl(Math.min(tm/1.5,(FIN.A-tm)/1),0,1));
     ctx.fillStyle="#1e1e1e";ctx.fillRect(W/2-200,H-16,400,5);ctx.fillStyle="#bdbdbd";ctx.fillRect(W/2-200,H-16,400*cl(tm/FIN.END,0,1),5);
     const s=finSub(tm);if(s){const tx=tfin(s.k,s.d);
       if(s.big)T(tx,F(72,1),W/2,H-150,"#f5f5f5",1,s.al);
       else wrapT(tx,F(28),W-340,2).forEach((ln,i,a)=>T(ln,F(28),W/2,H-120-(a.length-1-i)*34,"#e6e6e6",1,s.al))}}
-  // ---- ЛИФТ (акт 2). Параметры — в LF. Угрозы: трещины, рука, автомат, питание, стоп-кран.
   lift_begin(){if(this.mp)return;this.route="lift";this.level=makeLiftLevel(this.D);this.reset_player();this.monsters=[];
-    this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;this.lift_ready=false;   // хвосты лабиринта
+    this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;this.lift_ready=false;
     this.light=.9;this.fstate="normal";this.strobe=0;this.flash_t=0;this.sane=1;this.touch.lift=true;this.winTxt=null;
     this.setStage("lift");this.mode="lift";this.lift={floor:0,cracks:0,reload:0,power:LF.pmax,hand:0,th:null,gap:LF.first,jam:false,t:0,win:null,end:null,hold:0,jh:0,fall:0,hit:0,gun:false,anim:0};
-    this.touch.gun=false;this.notify(tfin("lift.n.hint","ПОДБЕРИ ВИНТОВКУ У ЮЖНОЙ СТЕНЫ"),6)}   // gun — винтовка подобрана; reload — сек до готовности; handIn — до следующей руки; under — до удара снизу; win — окно стоп-крана; end — затемнение; hold/jh — удержание; fall — чёрный экран; hit — вспышка
-  lift_facing(){return Math.abs(angD(this.player.angle,Math.PI))<LF.face}   // лицом к западной стене (щиток), ±35°
-  lift_door(){return Math.abs(angD(this.player.angle,-Math.PI/2))<LF.face}   // лицом к двери (север)
+    this.touch.gun=false;void 0}
+  lift_facing(){return Math.abs(angD(this.player.angle,Math.PI))<LF.face}
+  lift_door(){return Math.abs(angD(this.player.angle,-Math.PI/2))<LF.face}
   lift_gun(){const p=this.player,o=(this.level.items||[]).find(i=>i.k==="gun");if(!o)return null;const dx=o.x-p.x,dy=o.y-p.y;
-    return hyp(dx,dy)<=1.3&&Math.abs(angD(Math.atan2(dy,dx),p.angle))<.8?o:null}   // винтовка рядом (≤1.3) и перед глазами (±45°)
+    return hyp(dx,dy)<=1.3&&Math.abs(angD(Math.atan2(dy,dx),p.angle))<.8?o:null}
   lift_pick(){const S=this.lift,o=this.lift_gun();if(!o){this.notify(tfin("lift.n.needgun","НУЖНА ВИНТОВКА"),2);return}
-    this.level.items=this.level.items.filter(i=>i!==o);S.gun=true;this.msg_t=0;blip("open",1,0);this.readNote("lift.note")}   // к прикладу привязана записка; угрозы начинаются после неё
+    this.level.items=this.level.items.filter(i=>i!==o);S.gun=true;this.msg_t=0;blip("open",1,0);this.readNote("lift.note")}
   lift_e(){const S=this.lift;if(this.mode!=="lift"||!S||S.end!=null)return;
-    if(S.floor>=LF.top){this.lift_stop();return}   // наверху E = стоп-кран, как раньше
-    if(!S.gun){this.lift_pick();return}   // 1) винтовки нет — подобрать (или «нужна винтовка»)
-    if((S.power<LF.pmax&&this.lift_facing())||(S.th&&S.th.k==="door"&&this.lift_door()))return;   // 2) щиток и дверь — удержание, считает update_lift
-    this.lift_shoot()}   // 3) выстрел
+    if(S.floor>=LF.top){this.lift_stop();return}
+    if(!S.gun){this.lift_pick();return}
+    if((S.power<LF.pmax&&this.lift_facing())||(S.th&&S.th.k==="door"&&this.lift_door()))return;
+    this.lift_shoot()}
   lift_shoot(){const S=this.lift;if(this.mode!=="lift"||!S||S.end!=null||S.fall>0||S.floor>=LF.top)return;
-    if(!S.gun){this.lift_pick();return}   // без винтовки выстрела нет (тач: кнопка «ПОДОБРАТЬ» приходит сюда же)
-    if(S.th&&S.th.k==="door"&&this.lift_door())return;   // у двери кнопка держит створки
+    if(!S.gun){this.lift_pick();return}
+    if(S.th&&S.th.k==="door"&&this.lift_door())return;
     if(S.reload>0){this.notify(tfin("lift.n.reload","ПЕРЕЗАРЯДКА")+" "+Math.ceil(S.reload),1.5);blip("click",.4,0);return}
     S.reload=LF.reload;S.power=Math.max(0,S.power-LF.shotCost);blip("dash",1,0);blip("boom",.5,0);
-    if(S.th&&S.th.k!=="door"){const k=S.th.k;this.lift_clear();this.notify(k==="hand"?tfin("lift.n.shot.hand","РУКА ОТБРОШЕНА"):tfin("lift.n.shot.under","СКРЕЖЕТ СТИХ"),2.5)}
-    else this.notify(tfin("lift.n.shot","ВЫСТРЕЛ"),1.5)}
+    if(S.th&&S.th.k!=="door"){const k=S.th.k;this.lift_clear();void 0}
+    else void 0}
   lift_stage(){const f=this.lift.floor;return LF.st[f<4?0:f<7?1:2]}
-  lift_clear(){const S=this.lift,g=this.lift_stage().gap;S.th=null;S.hand=0;S.gap=rnd(g[0],g[1])}   // угроза снята — пауза до следующей
+  lift_clear(){const S=this.lift,g=this.lift_stage().gap;S.th=null;S.hand=0;S.gap=rnd(g[0],g[1])}
   lift_threat(k){const S=this.lift,d=this.lift_stage()[k];S.th={k,t:d,max:d,p:0,s:0};if(k==="hand")S.hand=d*(LF.handWin/d)}
   lift_jump(){const S=this.lift,p=this.player;if(this.mode!=="lift"||!S||S.end!=null||S.fall>0||p.z>0)return;p.vz=2.2;p.z=.001;
     if(S.th&&S.th.k==="hand"&&S.floor<LF.top){this.lift_clear();this.lift_crack(false)}}
   lift_crack(strike){const S=this.lift;S.cracks++;S.hit=LF.hit;
-    if(strike){S.floor=Math.max(0,S.floor-LF.back);blip("boom",.9,0);this.notify(tfin("lift.n.hit","УДАР СНИЗУ"),2)}else blip("step",1,0);
+    if(strike){S.floor=Math.max(0,S.floor-LF.back);blip("boom",.9,0);void 0}else blip("step",1,0);
     if(S.cracks>=3)this.lift_fall()}
   lift_fall(){const S=this.lift;S.cracks=0;S.floor=Math.max(0,S.floor-LF.drop);this.lift_clear();S.hold=0;S.hit=0;S.fall=LF.fall;
-    blip("boom",1,0);this.notify(tfin("lift.n.fall","ПОЛ ПРОВАЛИЛСЯ"),3);this.kill(null,true)}   // без скримера
+    blip("boom",1,0);void 0;this.kill(null,true)}
   update_lift(dt){const p=this.player,S=this.lift,tc=TOUCH?this.touch:null,bf=tc?Object.values(tc.bf):[],hE=keys.has("KeyE");if(tc)tc.gun=S.gun;
     let turn=mouseTurn(dt)*.0024*SET.sens+((keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0))*2*dt;mouseDX=0;if(tc)turn+=tc.pop()*.005*SET.sens;
     p.angle+=turn;p.moving=p.sprinting=false;p.cam=[p.x,p.y];S.t+=dt;
-    {const a0=S.anim;if(S.hit>0)S.anim-=dt*1.6;else if(S.power>0&&S.floor<LF.top)S.anim+=dt*.8;   // бег шахты за окном
+    {const a0=S.anim;if(S.hit>0)S.anim-=dt*1.6;else if(S.power>0&&S.floor<LF.top)S.anim+=dt*.8;
       if(S.hit<=0&&Math.floor(S.anim)>Math.floor(a0))blip("step",.25,0);
       this.light=S.power<=0?.4:.95-(Math.random()<.03?.3*SET.strobe:0)-S.hit*.5}
     if(p.z>0||p.vz>0){p.vz-=7*dt;p.z+=p.vz*dt;if(p.z<=0){p.z=0;p.vz=0}}
     if(S.end!=null){S.end+=dt;this.fade=Math.min(1,S.end/LF.fade);if(S.end>=LF.fade+.4)this.lift_finish();return}
     const r0=S.reload;S.reload=Math.max(0,S.reload-dt);if(r0>0&&S.reload<=0)blip("click",.5,0);S.hit=Math.max(0,S.hit-dt);
     if(S.fall>0){S.fall-=dt;this.fade=1;return}
-    {const fx=Math.cos(p.angle),fy=Math.sin(p.angle),k=c=>keys.has(c)?1:0;   // ходьба по кабине: WASD/стрелки, стрейф A/D, скорость 1.2, из кабины не выйти (blocked)
+    {const fx=Math.cos(p.angle),fy=Math.sin(p.angle),k=c=>keys.has(c)?1:0;
       let mv=(k("KeyW")||k("ArrowUp"))-(k("KeyS")||k("ArrowDown")),st=k("KeyD")-k("KeyA");if(tc){mv-=tc.move[1];st+=tc.move[0]}
       const vx=fx*mv-fy*st,vy=fy*mv+fx*st,n=hyp(vx,vy);p.moving=n>0;
       if(n>0){const sp=1.2*dt,dx=vx/n*sp,dy=vy/n*sp;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.bob_t+=dt*6}
@@ -1327,32 +1253,32 @@ class Game{
     this.fade=Math.max(0,this.fade-dt/1.4);
     if(S.floor>=LF.top){S.hand=0;S.th=null;S.hold=0;
       if(S.jam){S.jh=(hE||bf.includes("stop"))?S.jh+dt:Math.max(0,S.jh-dt*2);if(S.jh>=LF.jam){S.jh=0;S.end=0}}
-      else{if(S.win==null)S.win=LF.win;S.win-=dt;if(S.win<=0){S.win=null;S.jam=true;S.jh=0;this.notify(tfin("lift.n.jam","ПРОМАХ. ДВЕРИ ЗАКЛИНИЛО"),4);this.kill(null,true)}}
+      else{if(S.win==null)S.win=LF.win;S.win-=dt;if(S.win<=0){S.win=null;S.jam=true;S.jh=0;void 0;this.kill(null,true)}}
       return}
     if(S.power>0){S.floor=Math.min(LF.top,S.floor+dt*LF.spd);S.power=Math.max(0,S.power-dt*LF.drain)}
     const hp=S.power<LF.pmax&&this.lift_facing()&&(hE||bf.includes("panel"));
-    if(hp){S.hold+=dt;if(S.hold>=LF.hold){S.hold=0;S.power=Math.min(LF.pmax,S.power+LF.refill);blip("open",1,0);this.notify(tfin("lift.n.power","ЩИТОК ЩЁЛКНУЛ"),3)}}else S.hold=Math.max(0,S.hold-dt*2);
-    if(!S.gun)return;   // пока нет винтовки и записки — тихо
+    if(hp){S.hold+=dt;if(S.hold>=LF.hold){S.hold=0;S.power=Math.min(LF.pmax,S.power+LF.refill);blip("open",1,0);void 0}}else S.hold=Math.max(0,S.hold-dt*2);
+    if(!S.gun)return;
     const X=S.th;
     if(!X){S.gap-=dt;if(S.gap<=0){const ty=this.lift_stage().types,n=S.last,pool=ty.length>1?ty.filter(k=>k!==n):ty;S.last=pool[Math.floor(Math.random()*pool.length)];this.lift_threat(S.last)}return}
-    X.t-=dt;X.s-=dt;if(X.s<=0){X.s=X.k==="door"?.9:.7;blip(X.k==="under"?"trap":X.k==="door"?"door_close":"drawer",1,0)}   // у каждой угрозы свой звук
+    X.t-=dt;X.s-=dt;if(X.s<=0){X.s=X.k==="door"?.9:.7;blip(X.k==="under"?"trap":X.k==="door"?"door_close":"drawer",1,0)}
     if(X.k==="hand")S.hand=Math.max(.01,X.t/X.max*LF.handWin);
     if(X.k==="door"){const h=this.lift_door()&&S.power>0&&(hE||bf.includes("shoot")||bf.includes("panel"));
       if(h){X.p+=dt;S.power=Math.max(0,S.power-dt*LF.doorCost)}else X.p=Math.max(0,X.p-dt);
-      if(X.p>=LF.doorHold){this.lift_clear();blip("door_close",1,0);this.notify(tfin("lift.n.door","ОНО УШЛО"),2.5);return}}
+      if(X.p>=LF.doorHold){this.lift_clear();blip("door_close",1,0);void 0;return}}
     if(X.t<=0){const k=X.k;this.lift_clear();
       if(k==="under")this.lift_crack(true);
-      else{this.notify(k==="door"?tfin("lift.n.in","ДВЕРЬ НЕ УДЕРЖАНА"):tfin("lift.n.grab","РУКА СХВАТИЛА"),3);this.kill(null,true)}}}
+      else{void 0;this.kill(null,true)}}}
   lift_stop(){const S=this.lift;if(this.mode!=="lift"||!S||S.floor<LF.top||S.jam||S.end!=null||S.win==null)return;S.end=0;S.win=null}
   lift_finish(){this.winTxt=tfin("lift.end","СЕКТОР −3. ПРОДОЛЖЕНИЕ СЛЕДУЕТ");this.win_end()}
   lift_respawn(){const S=this.lift;S.win=null;S.end=null;S.hold=0;S.jh=0;this.lift_clear();
-    if(S.floor>=LF.top&&!S.jam)S.win=LF.win;this.mode="lift";this.fade=S.fall>0?1:.8;this.imm=2;this.notify(t("n.respawn"),4)}
+    if(S.floor>=LF.top&&!S.jam)S.win=LF.win;this.mode="lift";this.fade=S.fall>0?1:.8;this.imm=2;void 0}
   hud_lift(){const S=this.lift,top=S.floor>=LF.top,bl=top&&Math.floor(this.t*4)%2===0,cx=W/2,pw=cl(S.power/LF.pmax,0,1),X=S.th,blink=Math.floor(this.t*8)%2===0,
       bar=(x,y,w,v,col)=>{ctx.fillStyle="#1e1e1e";ctx.fillRect(x,y,w,8);ctx.fillStyle=col;ctx.fillRect(x,y,w*cl(v,0,1),8)};
-    if(S.power<=0&&!top){ctx.fillStyle=`rgba(150,0,0,${.12+.1*Math.max(0,Math.sin(this.t*4))})`;ctx.fillRect(0,0,W,H)}   // аварийный свет
+    if(S.power<=0&&!top){ctx.fillStyle=`rgba(150,0,0,${.12+.1*Math.max(0,Math.sin(this.t*4))})`;ctx.fillRect(0,0,W,H)}
     if(S.hit>0){ctx.fillStyle=`rgba(140,0,0,${.45*S.hit/LF.hit})`;ctx.fillRect(0,0,W,H)}
     for(let i=0;i<this.maxl;i++)heart(40+i*42,38,30,i<this.lives?"#ebebeb":"#373737");
-    ctx.fillStyle="rgba(5,5,5,.82)";ctx.fillRect(20,70,260,252);ctx.fillStyle="#8b0f0f";ctx.fillRect(20,70,4,252);   // панель состояния в стиле меню
+    ctx.fillStyle="rgba(5,5,5,.82)";ctx.fillRect(20,70,260,252);ctx.fillStyle="#8b0f0f";ctx.fillRect(20,70,4,252);
     T(tfin("lift.floor","ЭТАЖ"),F(18),40,92,"#8f8884");T(String(Math.floor(S.floor)).padStart(2,"0"),F(64,1),40,138,top?(bl?"#ff4a38":"#b81f14"):"#d6d0cc");
     if(S.power>0&&!top)for(let i=0;i<3;i++){const q=(this.t*1.2+i/3)%1;T("▲",F(22,1),150,160-q*55,"#d6d0cc",1,1-q)}
     T(tfin("lift.cracks","ТРЕЩИНЫ"),F(18),40,188,"#8f8884");for(let i=0;i<3;i++){ctx.fillStyle=i<S.cracks?"#8b0f0f":"#262626";ctx.fillRect(184+i*26,178,20,20)}
@@ -1368,37 +1294,35 @@ class Game{
       else if(S.win!=null)T(tfin("lift.stop","СТОП-КРАН")+(TOUCH?"":" — E")+"  "+Math.max(0,S.win).toFixed(1),F(40,1),cx,H-150,bl?"#ff4a38":"#ffb0a5",1)}
     if(this.msg_t>0)T(this.msg,F(22),cx,H-80,"#ebebeb",1,Math.min(1,this.msg_t));
     if(!TOUCH&&this.mode==="lift"&&!locked)T(t("hud.click"),F(22),cx,H-195,"#a0a0a0",1)}
-  // ---- рендер мира
   render_world(){const p=this.player,L=this.level,[cx0,cy0]=p.cam,zf=this.fin,sk=zf?zf.shake:0,LS=L.cabin?this.lift:null,mv=LS&&LS.power>0&&LS.floor<LF.top,jolt=LS?Math.max(LS.hit/LF.hit,LS.th&&LS.th.k==="under"?.22:0):0,cs=LS?(mv?.07:0)+jolt*.9:sk,cx=cx0+(cs?(Math.random()-.5)*.06*cs:0),cy=cy0+(cs?(Math.random()-.5)*.06*cs:0),ang=p.angle+this.wob(),bob=p.moving&&!p.hidden?Math.trunc(Math.sin(p.bob_t)*2):0,hor=(RH>>1)+bob+(LS?Math.round((mv?Math.sin(this.t*21)*.8:0)+Math.sin(this.t*47)*jolt*7)-Math.round(RH*.12):0),bg=BGS[p.torch||zf?1:0];
-    const R=zf?zf.R:p.torch?11:7,fd=p.floor?.8:1,dx_=Math.cos(ang),dy_=Math.sin(ang),plx=-dy_*K,ply=dx_*K;zb.fill(99);const pz=p.z||0,hg=L.hgt||1;this.labels=[];   // hg — высота потолка (1 = как раньше)
-    // ПРЫЖОК: камера на высоте .5+pz над полом (и .5-pz под потолком) — фон и пол считаем с той же высотой, что и стены/спрайты
+    const R=zf?zf.R:p.torch?11:7,fd=p.floor?.8:1,dx_=Math.cos(ang),dy_=Math.sin(ang),plx=-dy_*K,ply=dx_*K;zb.fill(99);const pz=p.z||0,hg=L.hgt||1;this.labels=[];
     {const hb=(RH+8)>>1,kf=1+2*pz,kc=Math.max(.15,1-2*pz);
       for(let y=0;y<RH;y++){const dy=y-hor,bi=hb+(dy>0?Math.round(dy/kf):dy<0?Math.round(dy/kc):0),v=bg[cl(bi,0,RH+7)];ROWBG[y]=v;buf.fill(v,y*RW,(y+1)*RW)}}
     const lk=zf&&!SET.mono?this.fin_look():null,cc=!SET.mono&&(HASCOL||!!(lk&&lk.w));CCON=cc;if(cc){chR.fill(1);chG.fill(1);chB.fill(1)}
-    let CR=1,CG=1,CB=1;   // цвет, которым «стена без своего цвета» пишет chR/chG/chB (1 = нейтральный; в финале — красные обои)
-    const surf=(T,C,y0,y1,zh,sg)=>{for(let y=y0;y<y1;y++){const dy=(y-hor)*sg,bv=ROWBG[y];if(!(bv>=1))continue;const d=PROJ*zh/dy,   // пол (sg=1) и потолок (sg=-1) — одна и та же проекция
+    let CR=1,CG=1,CB=1;
+    const surf=(T,C,y0,y1,zh,sg)=>{for(let y=y0;y<y1;y++){const dy=(y-hor)*sg,bv=ROWBG[y];if(!(bv>=1))continue;const d=PROJ*zh/dy,
       rx0=cx+(dx_-plx)*d,ry0=cy+(dy_-ply)*d,sx=2*plx*d/RW,sy=2*ply*d/RW;
       for(let c=0;c<RW;c++){const fx=rx0+sx*c,fy=ry0+sy*c,ti=(((fy*.5*TS)|0)&(TS-1))*TS+(((fx*.5*TS)|0)&(TS-1)),j=y*RW+c;buf[j]=bv*T[ti]*(L.cabin?.65:1);
         if(C){chR[j]=C.r[ti]*CS;chG[j]=C.g[ti]*CS;chB[j]=C.b[ti]*CS}}}};
-    const tex=(c,top,h,tu,key,gg,k)=>{const T=TEX[key],C=cc?TEXC[key]:null,a=Math.max(0,top),b=Math.min(RH,top+h);   // вертикальная колонка стены из текстуры
+    const tex=(c,top,h,tu,key,gg,k)=>{const T=TEX[key],C=cc?TEXC[key]:null,a=Math.max(0,top),b=Math.min(RH,top+h);
       for(let y=a;y<b;y++){const ti=((((y-top)*TS/h)|0)&(TS-1))*TS+tu,j=y*RW+c;buf[j]=Math.min(255,gg*k*T[ti]);if(C){chR[j]=C.r[ti]*CS*CR;chG[j]=C.g[ti]*CS*CG;chB[j]=C.b[ti]*CS*CB}else if(cc){chR[j]=CR;chG[j]=CG;chB[j]=CB}}};
-    const cab=!!L.cabin,kF=cab&&TEX.lfloor?"lfloor":"floor",kC=cab&&TEX.lceil?"lceil":"ceil";   // кабина лифта — свои пол/потолок
+    const cab=!!L.cabin,kF=cab&&TEX.lfloor?"lfloor":"floor",kC=cab&&TEX.lceil?"lceil":"ceil";
     if(TEX[kC]&&SET.ceil)surf(TEX[kC],cc?TEXC[kC]:null,0,hor-1,hg-.5-pz,-1);
     if(TEX[kF])surf(TEX[kF],cc?TEXC[kF]:null,hor+1,RH,.5+pz,1);
-    if(LS)for(let y=Math.max(0,hor+1);y<RH;y++){const d=PROJ*(.5+pz)/(y-hor),rx=cx+(dx_-plx)*d,ry=cy+(dy_-ply)*d,sx=2*plx*d/RW,sy=2*ply*d/RW;   // трещины лежат на самом полу и растут с ударами
+    if(LS)for(let y=Math.max(0,hor+1);y<RH;y++){const d=PROJ*(.5+pz)/(y-hor),rx=cx+(dx_-plx)*d,ry=cy+(dy_-ply)*d,sx=2*plx*d/RW,sy=2*ply*d/RW;
       for(let c=0;c<RW;c++){const u=((rx+sx*c-19)*64)|0,v=((ry+sy*c-19)*64)|0;if(u<0||v<0||u>127||v>127)continue;const m=CRACKM[v*128+u];if(m&&m<=LS.cracks+1)buf[y*RW+c]*=.12}}
     const vl=(c,top,h,v)=>{const a=Math.max(0,top),b=Math.min(RH,top+h);for(let y=a;y<b;y++){const j=y*RW+c;buf[j]=v;if(cc){chR[j]=CR;chG[j]=CG;chB[j]=CB}}};
     for(let c=0;c<RW;c++){const cm=2*c/RW-1,[perp,t,wx,side,mx,my]=this.cast(cx,cy,dx_+plx*cm,dy_+ply*cm);zb[c]=perp;const f=1-perp/R;if(f<=0)continue;
       const g=255*Math.pow(f,1.25)*(side?.78:1)*fd*(L.cabin?.5:1),h=Math.floor(PROJ*hg/Math.max(perp,.05)),top=hor-Math.floor(PROJ*(hg-.5)/Math.max(perp,.05))+(pz?Math.floor(pz*PROJ/Math.max(perp,.05)):0),gg=g*VAR[((zf?mx%FIN.P:mx)*31+my*17+Math.floor(wx*12))&255];
-      const eg=t===1&&EGG.on&&L.easter&&L.easter.f===p.floor&&mx===L.easter.mx&&my===L.easter.my;   // эта колонка — стена с пасхалкой?
-      const tk=cab?(t===1?"lwall":t===3?"ldoor":t===8?"lpanel":TK[t]):(t===1?"wall":TK[t]);if(lk&&lk.w&&t===1){CR=lk.w[0];CG=lk.w[1];CB=lk.w[2]}else{CR=CG=CB=1}   // 1 стена, 2 шкаф, 3 дверь, 4 ворота, 5 лифт: есть текстура — берём её, нет — процедурная отрисовка ниже
+      const eg=t===1&&EGG.on&&L.easter&&L.easter.f===p.floor&&mx===L.easter.mx&&my===L.easter.my;
+      const tk=cab?(t===1?"lwall":t===3?"ldoor":t===8?"lpanel":TK[t]):(t===1?"wall":TK[t]);if(lk&&lk.w&&t===1){CR=lk.w[0];CG=lk.w[1];CB=lk.w[2]}else{CR=CG=CB=1}
       if(LS&&t===3){const du=cl((cx+(dx_+plx*cm)*perp-19)/2,0,.999),op=LS.jam?LS.jh/LF.jam:LS.end!=null?Math.min(1,LS.end/LF.fade):0,gap=op*.36;
-        if(Math.abs(du-.5)<gap)vl(c,top,h,Math.min(255,gg*.08+op*120));   // щель между створками
+        if(Math.abs(du-.5)<gap)vl(c,top,h,Math.min(255,gg*.08+op*120));
         else{const su=du<.5?du+gap:du-gap;tex(c,top,h,(su*TS)|0,"ldoor",gg,2);
-          const Q=LS.th&&LS.th.k==="door"?1-LS.th.t/LS.th.max:LS.floor>=LF.top?1:-1;   // гость за стеклом: подходит всё ближе
+          const Q=LS.th&&LS.th.k==="door"?1-LS.th.t/LS.th.max:LS.floor>=LF.top?1:-1;
           if(su>.3&&su<.7){const wt=top+Math.floor(h*.16),wb=top+Math.floor(h*.56),edge=su<.315||su>.685||Math.abs(su-.5)<.008;
             vl(c,wt-2,2,gg*1.3);vl(c,wb,2,gg*1.3);
-            for(let y=Math.max(0,wt);y<Math.min(RH,wb);y++){const q=(((y-top)/h*2.2-LS.anim)%1+1)%1,cable=Math.abs(su-.38)<.008||Math.abs(su-.62)<.008,j=y*RW+c;   // перекрытия едут вниз = кабина идёт вверх
+            for(let y=Math.max(0,wt);y<Math.min(RH,wb);y++){const q=(((y-top)/h*2.2-LS.anim)%1+1)%1,cable=Math.abs(su-.38)<.008||Math.abs(su-.62)<.008,j=y*RW+c;
               buf[j]=Math.min(255,edge?gg*1.2:q<.1?gg*1.5:q<.16?gg*.6:cable?gg*.55:gg*.07);if(cc){chR[j]=chG[j]=chB[j]=1}
               if(Q>=0){const z=.65+.45*Q,fx=(du-.5)/(.09*z),fy=((y-top)/h-.34)/(.1*z),head=fx*fx+fy*fy<1;
                 if(head||(fy>.8&&Math.abs(du-.5)<.14*z))buf[j]=head?(Math.hypot(Math.abs(fx)-.42,fy+.15)<.24||(Math.abs(fx)<.45&&fy>.35&&fy<.7)?0:Math.min(255,gg*1.25)):gg*.16}}}}}
@@ -1416,9 +1340,9 @@ class Game{
       else if(t===8){const on=L.pon.has(p.floor+":"+mx+":"+my);vl(c,top,h,Math.min(255,gg*.9));
         if(wx>.18&&wx<.82){vl(c,top+Math.floor(h*.22),Math.floor(h*.5),gg*.35);if(wx>.46&&wx<.54)vl(c,top+Math.floor(h*(on?.26:.4)),Math.floor(h*.16),Math.min(255,gg*1.7));
           if(on&&Math.floor(this.t*6+wx*5)%3===0)vl(c,top+Math.floor(h*.3),Math.max(1,Math.floor(h*.06)),255)}}
-      {const rdx=dx_+plx*cm,rdy=dy_+ply*cm,nx=side===0?mx-(rdx<0?-1:1):mx,ny=side===1?my-(rdy<0?-1:1):my;   // клетка со стороны игрока
-        if(L.cable&&t===1&&L.cable.has(nx+":"+ny)&&p.floor===0)vl(c,top+Math.floor(h*.57),Math.max(1,Math.floor(h*.05)),Math.min(255,gg*1.45))}   // кабель на стене (путь только на 1-м этаже)
-      if(eg){const rdx=dx_+plx*cm,rdy=dy_+ply*cm,ncx=side===0?mx-(rdx<0?-1:1):mx,ncy=side===1?my-(rdy<0?-1:1):my;   // рисуем только с грани, обращённой в тупик
+      {const rdx=dx_+plx*cm,rdy=dy_+ply*cm,nx=side===0?mx-(rdx<0?-1:1):mx,ny=side===1?my-(rdy<0?-1:1):my;
+        if(L.cable&&t===1&&L.cable.has(nx+":"+ny)&&p.floor===0)vl(c,top+Math.floor(h*.57),Math.max(1,Math.floor(h*.05)),Math.min(255,gg*1.45))}
+      if(eg){const rdx=dx_+plx*cm,rdy=dy_+ply*cm,ncx=side===0?mx-(rdx<0?-1:1):mx,ncy=side===1?my-(rdy<0?-1:1):my;
         if(ncx===L.easter.cx&&ncy===L.easter.cy)eggCol(c,top,h,wx,(side===0&&rdx<0)||(side===1&&rdy>0),gg)}}
     CR=CG=CB=1;const eyes=[],light=this.light;
     for(const[lx,ly]of L.floors[p.floor].lamps){const sx=lx-cx,sy=ly-cy,d=sx*dx_+sy*dy_;if(d<.3||d>14)continue;const lat=-sx*dy_+sy*dx_,scx=RW/2*(1+lat/(d*K)),
@@ -1430,16 +1354,16 @@ class Game{
       for(const[x,y]of L.doors[p.floor])if(FL.grid[y][x]===6)items.push([(x+.5-cx)*dx_+(y+.5-cy)*dy_,"door",{x:x+.5,y:y+.5}]);
       for(const h of FL.haz)items.push([(h.x-cx)*dx_+(h.y-cy)*dy_,h.t==="b"?"trap":"glass",h]);
       if(L.crack&&!L.cabin)items.push([(L.crack.x-cx)*dx_+(L.crack.y-cy)*dy_,"crack",L.crack]);
-      for(const o of L.items||[])items.push([(o.x-cx)*dx_+(o.y-cy)*dy_,o.k,o]);   // винтовка у стены
-      if(L.cabin&&this.lift&&this.lift.hand>0)items.push([(L.crack.x-cx)*dx_+(L.crack.y-cy)*dy_-.02,"hand",{x:L.crack.x,y:L.crack.y,z:Math.min(1,.25+2*(1-this.lift.hand/LF.handWin))}]);   // рука: поднимается из трещины 0→.35 за handWin
+      for(const o of L.items||[])items.push([(o.x-cx)*dx_+(o.y-cy)*dy_,o.k,o]);
+      if(L.cabin&&this.lift&&this.lift.hand>0)items.push([(L.crack.x-cx)*dx_+(L.crack.y-cy)*dy_-.02,"hand",{x:L.crack.x,y:L.crack.y,z:Math.min(1,.25+2*(1-this.lift.hand/LF.handWin))}]);
       for(const w of this.wires)if(w.f===p.floor)items.push([(w.x-cx)*dx_+(w.y-cy)*dy_,"wire",w]);for(const d of this.drops)if(d.f===p.floor)items.push([(d.x-cx)*dx_+(d.y-cy)*dy_,"drop",d]);for(const mk of this.marks)if(mk.f===p.floor)items.push([(mk.x-cx)*dx_+(mk.y-cy)*dy_,"mark",mk]);
       if(zf)for(const o of zf.obs)if(!o.gone)items.push([(o.x-cx)*dx_+(o.y-cy)*dy_,o.k,o]);
       const gh=this.ghost;if(gh&&gh.f===p.floor)items.push([(gh.x-cx)*dx_+(gh.y-cy)*dy_,"ghost",gh])}
     if(this.mp)NET.players.forEach(r=>{if(r.seen&&r.m===0&&!r.hidden&&r.floor===p.floor&&r!==this.spec)items.push([(r.x-cx)*dx_+(r.y-cy)*dy_,"ply",r])});items.sort((a,b)=>b[0]-a[0]);
-    const mks=[];   // метки рисуем отдельным проходом после затемнения — поверх стен и тьмы
+    const mks=[];
     for(const[d,k,o]of items){if(d<.2||(d>16&&k!=="mark")||(k==="trap"&&d>3.4))continue;if(k==="mark"&&p.hidden)continue;const lat=-(o.x-cx)*dy_+(o.y-cy)*dx_,scx=RW/2*(1+lat/(d*K));
       const[wu,hu,sp]=DECAL[k]||(k==="stand"?[.5,.36,SPR_STAND]:k==="stairs"?[.62,.92,SPR_STAIRS[p.floor]]:k==="ply"?[.4,.84,SKINS[o.k]||SPR_PLY]:[SPR_MONS[o.type].wu,SPR_MONS[o.type].hu,SPR_MONS[o.type]]);
-      let sw=Math.floor(PROJ*wu/d),sh=Math.floor(PROJ*hu/d);if(k==="mark"){sw=Math.max(sw,6);sh=Math.max(sh,12)}   // вдали метка не исчезает
+      let sw=Math.floor(PROJ*wu/d),sh=Math.floor(PROJ*hu/d);if(k==="mark"){sw=Math.max(sw,6);sh=Math.max(sh,12)}
       if(sw<1||sh<1||sh>900)continue;
       const fy0=hor+Math.floor(PROJ*(.5+pz)/d),bot=k==="hand"?Math.min(RH,fy0)+Math.floor(sh*(1-o.z)):hor+Math.floor(PROJ*(.5+pz-(k==="ply"?o.z:0))/d),yc=k==="hand"?Math.min(RH,fy0):RH,top=bot-sh,x0=Math.floor(scx-sw/2),c0=Math.max(0,x0),c1=Math.min(RW,x0+sw);if(c0>=c1)continue;
       if((k==="mon"||k==="ghost")&&sp.ey&&!(o.freeze>0)&&!(o.stun>0)&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])eyes.push([scx,top+sh*sp.ey,sw,sh,d]);
@@ -1450,18 +1374,16 @@ class Game{
     if(p.hidden){buf.fill(0,0,Math.floor(RH*.3)*RW);buf.fill(0,Math.floor(RH*.7)*RW);for(let x=0;x<RW;x+=7)for(let y=0;y<RH;y++){buf[y*RW+x]=0;if(x+1<RW)buf[y*RW+x+1]=0}}
     let dm=1-Math.floor(Math.max(0,1-light)*225)/255*(1-light>.02?1:0);if(this.fstate==="long")dm=p.torch?.5:.14;
     if(!this.hook("shade",{buf,zb,hor,cx,cy,dx_,dy_,plx,ply,pz}))for(let i=0;i<buf.length;i++)buf[i]*=dm*VIG[i];
-    for(const[sp,x0,c0,c1,top,sw,sh]of mks)for(let c=c0;c<c1;c++){const u=Math.floor((c-x0)*sp.w/sw);   // метки: без проверки zb и без затемнения
+    for(const[sp,x0,c0,c1,top,sw,sh]of mks)for(let c=c0;c<c1;c++){const u=Math.floor((c-x0)*sp.w/sw);
       for(let y=Math.max(0,top);y<Math.min(RH,top+sh);y++){const i=Math.floor((y-top)*sp.h/sh)*sp.w+u,a=sp.al[i];if(!a)continue;const v=sp.gy[i]*.95,j=y*RW+c;buf[j]=a===255?v:buf[j]*(1-a/255)+v*a/255;if(cc)pcol(j,a,sp,i)}}
     for(const[scx,ey,sw,sh,d]of eyes){const rr=Math.max(1,Math.floor(sh*.011)),v=Math.max(150,255-d*7|0);
       for(const s of[-1,1]){const ex=Math.floor(scx+s*sw*.1),ee=Math.floor(ey);for(let yy=-rr;yy<=rr;yy++)for(let xx=-rr;xx<=rr;xx++)
         if(xx*xx+yy*yy<=rr*rr&&ex+xx>=0&&ex+xx<RW&&ee+yy>=0&&ee+yy<RH){const j=(ee+yy)*RW+ex+xx;buf[j]=v;if(cc)chR[j]=chG[j]=chB[j]=1}}}
-    // дым
     for(const s of L.smokes){if(s.f!==p.floor)continue;const sx=s.x-cx,sy=s.y-cy,dd=hyp(sx,sy),fade=Math.max(0,Math.min(1,s.t/1.5,(10-s.t)/.8+.15)),sm=50*Math.max(.3,dm);
-      if(dd<1.7){const a=(.6*(1-dd/1.7)+.15)*fade;for(let i=0;i<buf.length;i++){buf[i]=buf[i]*(1-a)+sm*a;if(cc){chR[i]+=(1-chR[i])*a;chG[i]+=(1-chG[i])*a;chB[i]+=(1-chB[i])*a}}continue}   // камера внутри облака
+      if(dd<1.7){const a=(.6*(1-dd/1.7)+.15)*fade;for(let i=0;i<buf.length;i++){buf[i]=buf[i]*(1-a)+sm*a;if(cc){chR[i]+=(1-chR[i])*a;chG[i]+=(1-chG[i])*a;chB[i]+=(1-chB[i])*a}}continue}
       const d=sx*dx_+sy*dy_;if(d<.3)continue;const lat=-sx*dy_+sy*dx_,scx=RW/2*(1+lat/(d*K)),rx=PROJ*1.7/d,ry=PROJ*.75/d,cyy=hor+Math.floor(PROJ*pz/d);
       const x0=Math.max(0,Math.floor(scx-rx)),x1=Math.min(RW-1,Math.ceil(scx+rx)),y0=Math.max(0,Math.floor(cyy-ry)),y1=Math.min(RH-1,Math.ceil(cyy+ry));
       for(let c=x0;c<=x1;c++){if(d-1.5>zb[c])continue;for(let y=y0;y<=y1;y++){const q=hyp((c-scx)/rx,(y-cyy)/ry);if(q>=1)continue;const a=.8*fade*Math.min(1,(1-q)*1.8),j=y*RW+c;buf[j]=buf[j]*(1-a)+sm*a;if(cc){chR[j]+=(1-chR[j])*a;chG[j]+=(1-chG[j])*a;chB[j]+=(1-chB[j])*a}}}}
-    // светящиеся палочки: видны сквозь тьму, но не сквозь стены
     for(const g of this.glows){if(g.f!==p.floor)continue;const sx=g.x-cx,sy=g.y-cy,d=sx*dx_+sy*dy_;if(d<.25||d>40)continue;
       const lat=-sx*dy_+sy*dx_,scx=RW/2*(1+lat/(d*K)),sy0=hor+Math.floor(PROJ*(.5+pz-.04)/d),fl=.85+.15*Math.sin(this.t*9+g.x*7),
         rad=cl(PROJ*1.5/d,3,RH*.55)*fl,core=Math.max(1,Math.floor(PROJ*.05/d)),fa=Math.min(1,g.t/3);
@@ -1470,11 +1392,10 @@ class Game{
         buf[y*RW+c]+=((1-q)*(1-q)*150+(q*rad<=core?150:0))*fa}}}
     const gi=ri(0,7),g1=GRAIN[gi],m0=this.monsters[0],near=m0&&m0.floor===p.floor?hyp(m0.x-p.x,m0.y-p.y):99;if(SET.noiseFx)for(let i=0;i<buf.length;i++)buf[i]+=g1[i]*SET.grain;
     if(SET.noiseFx&&(near<7||this.sane<.4)){const g2=GRAIN[(gi+3)%8];for(let i=0;i<buf.length;i++)buf[i]+=g2[i]*SET.grain}
-    const gdr=lk&&lk.g;   // цвет всего кадра (финал: красный фон)
+    const gdr=lk&&lk.g;
     if(cc||gdr){const k0=gdr?gdr[0]:1,k1=gdr?gdr[1]:1,k2=gdr?gdr[2]:1;for(let i=0;i<buf.length;i++){const v=LUT[buf[i]],r=v*(cc?chR[i]:1)*k0,g=v*(cc?chG[i]:1)*k1,b=v*(cc?chB[i]:1)*k2;u32[i]=0xFF000000|((b>255?255:b)<<16)|((g>255?255:g)<<8)|(r>255?255:r)}}
     else for(let i=0;i<buf.length;i++){const v=LUT[buf[i]];u32[i]=0xFF000000|(v<<16)|(v<<8)|v}
     wctx.putImageData(wimg,0,0)}
-  // ---- интерфейс
   btns(){let s,y0;if(this.mode==="pause"){s=[[t("btn.resume"),"resume"],[t("btn.menu"),"menu"]];y0=H/2+120}else if(this.mode==="over"){s=[[t("btn.restart"),"restart"],[t("btn.menu"),"menu"]];y0=H/2+150}
     else{s=[[t("btn.menu"),"menu"]];y0=H/2+200}return s.map(([l,a],i)=>[l,a,rc(W/2,y0+i*80,380,64)])}
   btn(l,r){box(r,"#161616","#d2d2d2",2);T(l,F(32,1),r.x+r.w/2,r.y+r.h/2,0,1)}
@@ -1498,7 +1419,7 @@ class Game{
   hud(){const p=this.player,L=this.level;for(let i=0;i<this.maxl;i++)heart(40+i*42,38,30,i<this.lives?"#ebebeb":"#373737");T(t("hud.floor",{n:p.floor+1}),F(22),30,66,"#c8c8c8");
     ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-36,180,8);ctx.fillStyle=p.exhausted?"#787878":"#dcdcdc";ctx.fillRect(30,H-36,180*p.stamina,8);
     const it=[],qs=this.questStage|0;
-    if(this.noObj){}   // выживание: целей побега нет
+    if(this.noObj){}
     else{if(qs>=1){it.push(t("hud.keys",{n:this.keys,max:KEYS}));
         if(this.has_code)it.push(t("hud.code",{c:L.code}));it.push(t("hud.panels",{n:L.pon.size}))}
       if(qs>=2){it.push(t("hud.gears",{n:this.parts.gear}));it.push(t("hud.fuel",{n:this.parts.fuel}))}}
@@ -1520,7 +1441,7 @@ class Game{
       if(this.interact.k==="panel"&&L.pon.has(p.floor+":"+this.interact.o[0]+":"+this.interact.o[1]))tip=t("tip.panel.on");
       T(tip,F(32,1),W/2,H-135,0,1)}
     if(this.msg_t>0)T(this.msg,F(22),W/2,90,"#ebebeb",1,Math.min(1,this.msg_t));
-    if(this.paT>0&&this.paMsg){const a=Math.min(1,this.paT);T(this.paMsg,F(22),W/2,50,"#ebebeb",1,a)}   // субтитр громкой связи
+    if(this.paT>0&&this.paMsg){const a=Math.min(1,this.paT);T(this.paMsg,F(22),W/2,50,"#ebebeb",1,a)}
     if(this.mode==="spec"&&this.spec)T(t("hud.spec",{n:this.spec.n}),F(22),W/2,H-40,"#a0a0a0",1);
     if(DBG.air(this)&&this.mode!=="spec"){ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-52,180,6);ctx.fillStyle=p.dash_cd>0?"#787878":"#f0f0f0";ctx.fillRect(30,H-52,180*(1-p.dash_cd/2),6);T(t("hud.dash.hint"),F(16),30,H-92,"#c8c8c8")}
     if(p.hidden&&this.mode!=="spec")T(t("hud.hide"),F(22),W/2,H-165,"#a0a0a0",1);
@@ -1541,18 +1462,17 @@ class Game{
     m==="final"?this.hud_final():this.stage==="lift"?this.hud_lift():this.hud();this.hook("onDraw");DBG.draw(this);if(TOUCH&&(m==="play"||m==="final"||m==="lift"))this.touch.draw(!!this.interact||(m==="lift"&&this.lift.floor>=LF.top));
     if(m==="drawers")this.draw_drawers();else if(m==="keypad")this.draw_keypad();else if(m==="note")this.drawNote();
     else if(m==="pause"){ctx.fillStyle="rgba(0,0,0,.78)";ctx.fillRect(0,0,W,H);T(t("pause.title"),F(120,1),W/2,H/2-70,0,1);
-      if(!TOUCH)T(t("pause.hint"),F(32,1),W/2,H/2+50,"#bebebe",1);this.btns().forEach(([l,,r])=>this.btn(l,r))}}
+      if(!TOUCH)T(t("pause.hint"),F(32,1),W/2,H/2+50,"#bebebe",1);this.btns().forEach(([l,,r])=>this.btn(l,r))}this.drawFly()}
   draw_labels(){for(const[x,y,n,d]of this.labels||[])T(n,F(22),x,y,"#e6e6e6",1,cl(1.2-d/13,.25,1))}
   draw_prox(){if(!SET.noiseFx)return;for(const m of this.monsters){if(m.type===0||m.prox<.02)continue;const nz=m.type===1?noiseR:noiseB,col=m.type===1?"200,0,0":"215,190,140";
     ctx.save();ctx.globalCompositeOperation="lighter";ctx.imageSmoothingEnabled=false;ctx.globalAlpha=Math.min(1,m.prox*1.1);ctx.drawImage(nz[ri(0,5)],0,0,W,H);
     const gd=ctx.createRadialGradient(W/2,H/2,H*.25,W/2,H/2,H*.9);gd.addColorStop(0,`rgba(${col},0)`);gd.addColorStop(1,`rgba(${col},${.55*m.prox})`);ctx.globalAlpha=1;ctx.fillStyle=gd;ctx.fillRect(0,0,W,H);ctx.restore()}}
   draw_drawers(){ctx.fillStyle="rgba(0,0,0,.75)";ctx.fillRect(0,0,W,H);const pn=this.panel();box(pn,"#262626","#c8c8c8",3);T(t("drw.title"),F(32,1),W/2,pn.y+44,0,1);
     const cr=this.closeR();box(cr,"#3c3c3c","#d2d2d2",2);T("X",F(22),cr.x+cr.w/2,cr.y+cr.h/2,0,1);const n=this.ui_stand;
-    this.dr().forEach((r,i)=>{const op=n.opened[i];box(r,op?"#161616":"#5c5c5c","#d2d2d2",2);const cx=r.x+r.w/2,cy=r.y+r.h/2;
-      if(!op){circ(cx,cy,10,"#ebebeb");T(""+(i+1),F(22),r.x+14,r.y+10,"#141414")}
-      else{const[k,txt]=n.drawers[i];if(k==="key"){ctx.strokeStyle="#ebebeb";ctx.lineWidth=5;ctx.beginPath();ctx.arc(cx-40,cy,20,0,7);ctx.stroke();ctx.lineWidth=6;ctx.beginPath();
-          ctx.moveTo(cx-18,cy);ctx.lineTo(cx+60,cy);ctx.moveTo(cx+40,cy);ctx.lineTo(cx+40,cy+18);ctx.moveTo(cx+58,cy);ctx.lineTo(cx+58,cy+14);ctx.stroke();T(t("item.key"),F(22),cx,r.y+r.h-22,0,1)}
-        else if(k==="code"||k==="codeA"||k==="codeB"){box(rc(cx,cy,220,110),"#e1e1e1");T(t("item.code"),F(22),cx,cy-33,"#1e1e1e",1);T(txt,F(32,1),cx,cy+13,"#0a0a0a",1)}else if(ITEMS[k]||PARTS[k]){const nm=ITEMS[k]?ITEMS[k].n:t(PARTS[k][0]);T(nm,F(28,1),cx,cy-22,0,1);T(t(txt),F(16),cx,cy+22,"#c8c8c8",1)}else if(k&&k.indexOf("note.")===0)T(t(k+".title"),F(24,1),cx,cy,0,1);else T(t(txt),F(22),cx,cy,"#c8c8c8",1)}});
+    this.dr().forEach((r,i)=>{const sh=n.shown&&n.shown[i],gone=n.opened[i],cx=r.x+r.w/2,cy=r.y+r.h/2,[k,txt]=n.drawers[i];box(r,sh||gone?"#161616":"#5c5c5c","#d2d2d2",2);
+      if(!sh&&!gone){circ(cx,cy,10,"#ebebeb");T(""+(i+1),F(22),r.x+14,r.y+10,"#141414");return}
+      if(gone&&k!=="junk")return;const d=this.drag&&this.drag.i===i?this.drag:null,x=d?d.x:cx,y=d?d.y:cy;itemImg(k,x,y,150);
+      if(k==="code"||k==="codeA"||k==="codeB")T(k==="code"?this.level.code:txt,F(28,1),x,y+6,"#f0f0f0",1)});
     T(t(TOUCH?"drw.touch":"drw.pc"),F(22),W/2,pn.y+505,"#bebebe",1)}
   draw_keypad(){ctx.fillStyle="rgba(0,0,0,.78)";ctx.fillRect(0,0,W,H);const ox=this.shake>0?Math.floor(Math.sin(this.t*60)*8):0;ctx.save();ctx.translate(ox,0);
     const[pn,ks]=this.padKeys();box(pn,"#1e1e1e","#d2d2d2",3);T(t("kp.title"),F(32,1),pn.x+pn.w/2,pn.y+42,0,1);
@@ -1569,7 +1489,6 @@ class Game{
     if(t>JT-.5){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,(t-(JT-.5))/.5)})`;ctx.fillRect(0,0,W,H)}}
 }
 
-// ---------------------------------------------------------------- меню
 let langRects=[];
 const noise=[],noiseR=[],noiseB=[];let scene="load",game=null,sel=0,flick=1,mrects=[],loreT=0,menuT=0,menuDt=0,ctlT=0,selY=360,fadeIn=1;
 const KEY_LINES=Array.from({length:9},(_,i)=>"ctl.k"+i);
@@ -1582,37 +1501,31 @@ const fadeOv=()=>{if(fadeIn>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeIn)})`
 function drawLangBar(){const cur=getLang();langRects=[];ctx.font=F(24,1);ctx.textBaseline="middle";ctx.textAlign="center";let x=30;
   for(const l of LANG_LIST){const lb=LANG_SHORT[l],w=Math.ceil(ctx.measureText(lb).width)+24,r=rect(x,24,w,40),on=l===cur;langRects.push([l,r]);
     box(r,on?"rgba(255,255,255,.14)":"rgba(0,0,0,.35)",on?"#d2d2d2":"#4a4a4a",2);ctx.fillStyle=on?"#f5f5f5":"#7a7a7a";ctx.fillText(lb,x+w/2,24+21);x+=w+8}}
-// ---------------------------------------------------------------- главное меню «смотровое окно»
-// Всё статичное готовится один раз в mnBuild (и при смене языка в mnText), в кадре — только рисование. Время — menuT.
 const MN_TITLE=[..."WORST NIGHTMARE"],MN_NUM=["01","02","03","04"],MN_KEYS=["menu.play","menu.mp","menu.controls","menu.settings"];
-const MN_VER="1.0";   // номер сборки для панели состояния
+const MN_VER="1.0";
 const MN_X=56,MN_Y=250,MN_IW=480,MN_IH=72,MN_BY=223,MN_BH=274,MN_LW=160,MN_LH=36,MN_PX=984;
 const MN_INK="#d6d0cc",MN_DIM="#6f6a67",MN_LINE="#2c2927",MN_BLOOD="#8b0f0f",MN_BG="#050505";
-const MN_GRAY=Array.from({length:96},(_,i)=>`rgb(${i+2},${i+1},${i})`);   // тёплый «бетонный» серый
+const MN_GRAY=Array.from({length:96},(_,i)=>`rgb(${i+2},${i+1},${i})`);
 let MN=null,mnMX=0;
-addEventListener("pointermove",e=>{mnMX=cl(e.clientX/innerWidth*2-1,-1,1)},{passive:true});   // курсор для параллакса
-if(document.fonts)document.fonts.ready.then(()=>{MN=null});   // шрифт догрузился позже — пересобрать кэш букв
+addEventListener("pointermove",e=>{mnMX=cl(e.clientX/innerWidth*2-1,-1,1)},{passive:true});
+if(document.fonts)document.fonts.ready.then(()=>{MN=null});
 const mnCan=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c};
 const mnEase=(from,dur)=>{const k=cl((menuT-from)/dur,0,1);return 1-(1-k)*(1-k)*(1-k)};
-const mnStr=(k,d)=>{const s=t(k);return s&&s!==k?s:d};   // нет ключа в lang.js — берём русский текст
+const mnStr=(k,d)=>{const s=t(k);return s&&s!==k?s:d};
 
 function mnBuild(){const m={lang:null,prevT:0,sel:-1,selAt:.55,drift:0,par:0,glAt:2+Math.random()*2,gl:0,glI:0,glX:0,eyeAt:5,eyeEnd:0,eye:{x:0,y:0},
     r:MN_KEYS.map((k,i)=>rect(MN_X,MN_Y+i*MN_IH,MN_IW,MN_IH)),langs:LANG_LIST.map((l,i)=>[l,rect(MN_X+i*72,16,64,64)]),
     fNum:F(16),fSm:F(16),fMid:F(22,1),fLang:F(22,1),labels:[],fonts:[],sizes:[],str:null,cur:0,glyphs:[],low:mnCan(MN_LW,MN_LH),bg:mnCan(W,H),scan:mnCan(W,H),tick:null};
-  // бетон: крапины, швы опалубки, отверстия от стяжек
   let g=m.bg.getContext("2d");g.fillStyle=MN_BG;g.fillRect(0,0,W,H);
   for(let i=0;i<9000;i++){g.fillStyle=Math.random()<.5?"rgba(214,208,204,.045)":"rgba(0,0,0,.5)";g.fillRect(Math.random()*W,Math.random()*H,Math.random()*3+1,Math.random()*2+1)}
   g.fillStyle="rgba(214,208,204,.05)";for(let x=320;x<W;x+=320)g.fillRect(x,0,1,H);g.fillRect(0,110,W,1);g.fillRect(0,590,W,1);
   g.fillStyle="#000";for(let x=300;x<W;x+=320)for(const y of[130,570]){g.beginPath();g.arc(x,y,5,0,7);g.fill()}
-  // скан-линии
   g=m.scan.getContext("2d");g.fillStyle="rgba(0,0,0,.24)";for(let y=0;y<H;y+=3)g.fillRect(0,y,W,1);
-  // трафаретные буквы: каждая в своём холсте, с прорезями-перемычками
   const tf=F(68,1);ctx.font=tf;let x=MN_X;
   for(const ch of MN_TITLE){const w=ctx.measureText(ch).width,c=mnCan(Math.ceil(w)+8,96),q=c.getContext("2d");q.font=tf;q.textBaseline="middle";q.fillStyle=MN_INK;q.fillText(ch,4,50);
     q.globalCompositeOperation="destination-out";q.fillRect(0,38,c.width,4);
-    q.globalCompositeOperation="source-atop";q.fillStyle="rgba(5,5,5,.55)";for(let i=0;i<70;i++)q.fillRect(Math.random()*c.width,Math.random()*96,Math.random()*3+1,2);   // сколы краски
+    q.globalCompositeOperation="source-atop";q.fillStyle="rgba(5,5,5,.55)";for(let i=0;i<70;i++)q.fillRect(Math.random()*c.width,Math.random()*96,Math.random()*3+1,2);
     m.glyphs.push({c,x:x-4});x+=w+3}
-  // коридор: затемнение дальнего конца и краёв (в низком разрешении)
   const lg=m.low.getContext("2d");m.lg=lg;
   m.far=lg.createRadialGradient(MN_LW*.56,MN_LH/2,0,MN_LW*.56,MN_LH/2,20);m.far.addColorStop(0,"rgba(0,0,0,.94)");m.far.addColorStop(.3,"rgba(0,0,0,.6)");m.far.addColorStop(1,"rgba(0,0,0,0)");
   m.side=ctx.createLinearGradient(0,0,W,0);for(const[p,a]of[[0,.9],[.27,.74],[.46,.08],[.7,0],[.84,.45],[1,.85]])m.side.addColorStop(p,`rgba(5,5,5,${a})`);
@@ -1620,7 +1533,6 @@ function mnBuild(){const m={lang:null,prevT:0,sel:-1,selAt:.55,drift:0,par:0,glA
   m.fill=ctx.createLinearGradient(MN_X,0,MN_X+MN_IW,0);m.fill.addColorStop(0,MN_BLOOD);m.fill.addColorStop(.65,"#5c0a0a");m.fill.addColorStop(1,"rgba(60,6,6,0)");
   return m}
 
-// тексты: пересобираются только при смене языка
 function mnText(m){m.lang=getLang();
   MN_KEYS.forEach((k,i)=>{const s=t(k).toUpperCase();let z=34;ctx.font=F(z,1);while(z>18&&ctx.measureText(s).width>MN_IW-100){z--;ctx.font=F(z,1)}m.labels[i]=s;m.fonts[i]=F(z,1);m.sizes[i]=z});
   m.str={head:mnStr("menu.state","СОСТОЯНИЕ"),sec:mnStr("menu.sector","СЕКТОР"),secV:"−4",ver:mnStr("menu.version","ВЕРСИЯ"),obj:mnStr("menu.object","ОБЪЕКТ"),objV:"12",wait:"> "+mnStr("menu.wait","ОЖИДАНИЕ")};
@@ -1628,31 +1540,30 @@ function mnText(m){m.lang=getLang();
   const s=mnStr("menu.ticker","ОБЪЕКТ 12 · СЕКТОР −4 · ПРОТОКОЛ АДАПТАЦИИ")+" · ",f=F(20);ctx.font=f;
   const c=mnCan(Math.ceil(ctx.measureText(s).width),40),q=c.getContext("2d");q.font=f;q.textBaseline="middle";q.fillStyle="#8d8783";q.fillText(s,0,21);m.tick=c}
 
-// процедурный коридор: сечения от ближнего к дальнему, par — параллакс (-1..1)
 function mnCorridor(m){const g=m.lg,run=menuT*.55,base=Math.floor(run),ph=run-base,cy=MN_LH*.5+Math.sin(menuT*1.1)*.5,par=m.par*1.5;
   g.fillStyle="#000";g.fillRect(0,0,MN_LW,MN_LH);
   for(let k=0;k<16;k++){const z=Math.max(.2,(k+1-ph)*.7),z2=(k+2-ph)*.7,n=base+k,
       cx=MN_LW*.56+par*(z-2)/(z+2),cx2=MN_LW*.56+par*(z2-2)/(z2+2),hw=58/z,hh=22/z,hw2=58/z2,hh2=22/z2,v=Math.max(2,94*Math.exp(-z*.2))|0;
-    g.fillStyle=MN_GRAY[n&1?v:(v*.82)|0];g.fillRect(cx-hw,cy-hh,hw*2,hh*2);   // стены
-    g.fillStyle=MN_GRAY[(v*.45)|0];g.beginPath();g.moveTo(cx-hw,cy-hh);g.lineTo(cx+hw,cy-hh);g.lineTo(cx2+hw2,cy-hh2);g.lineTo(cx2-hw2,cy-hh2);g.fill();   // потолок
-    g.fillStyle=MN_GRAY[(v*.65)|0];g.beginPath();g.moveTo(cx-hw,cy+hh);g.lineTo(cx+hw,cy+hh);g.lineTo(cx2+hw2,cy+hh2);g.lineTo(cx2-hw2,cy+hh2);g.fill();   // пол
-    if(n%4===1||n%4===3){const d=n%4===1?-1:1,ax=cx+d*(hw*.8+hw2*.2),bx=cx2+d*(hw*.2+hw2*.8),ah=hh*.8+hh2*.2,bh=hh*.2+hh2*.8;   // дверные проёмы
+    g.fillStyle=MN_GRAY[n&1?v:(v*.82)|0];g.fillRect(cx-hw,cy-hh,hw*2,hh*2);
+    g.fillStyle=MN_GRAY[(v*.45)|0];g.beginPath();g.moveTo(cx-hw,cy-hh);g.lineTo(cx+hw,cy-hh);g.lineTo(cx2+hw2,cy-hh2);g.lineTo(cx2-hw2,cy-hh2);g.fill();
+    g.fillStyle=MN_GRAY[(v*.65)|0];g.beginPath();g.moveTo(cx-hw,cy+hh);g.lineTo(cx+hw,cy+hh);g.lineTo(cx2+hw2,cy+hh2);g.lineTo(cx2-hw2,cy+hh2);g.fill();
+    if(n%4===1||n%4===3){const d=n%4===1?-1:1,ax=cx+d*(hw*.8+hw2*.2),bx=cx2+d*(hw*.2+hw2*.8),ah=hh*.8+hh2*.2,bh=hh*.2+hh2*.8;
       g.fillStyle=MN_GRAY[(v*.18)|0];g.beginPath();g.moveTo(ax,cy-ah*.45);g.lineTo(bx,cy-bh*.45);g.lineTo(bx,cy+bh);g.lineTo(ax,cy+ah);g.fill()}
-    if(n%3===0){const on=Math.sin(menuT*17+n*5)>-.93?1:.25;g.fillStyle=MN_GRAY[Math.min(95,v*1.7*on)|0];g.fillRect(cx-hw*.16,cy-hh*.97,hw*.32,Math.max(1,hh*.1))}   // лампы
-    g.fillStyle=MN_GRAY[(v*.3)|0];g.fillRect(cx-hw,cy-hh,1,hh*2);g.fillRect(cx+hw-1,cy-hh,1,hh*2)}   // стыки панелей
+    if(n%3===0){const on=Math.sin(menuT*17+n*5)>-.93?1:.25;g.fillStyle=MN_GRAY[Math.min(95,v*1.7*on)|0];g.fillRect(cx-hw*.16,cy-hh*.97,hw*.32,Math.max(1,hh*.1))}
+    g.fillStyle=MN_GRAY[(v*.3)|0];g.fillRect(cx-hw,cy-hh,1,hh*2);g.fillRect(cx+hw-1,cy-hh,1,hh*2)}
   g.fillStyle=m.far;g.fillRect(0,0,MN_LW,MN_LH)}
 
 function mnWindow(m){
   mnCorridor(m);
   ctx.globalAlpha=mnEase(0,1.2)*(Math.sin(menuT*23)*Math.sin(menuT*3.7)>.9?.7:1);ctx.imageSmoothingEnabled=true;ctx.drawImage(m.low,0,MN_BY,W,MN_BH);ctx.globalAlpha=1;
   ctx.fillStyle=m.edge;ctx.fillRect(0,MN_BY,W,MN_BH);ctx.fillStyle=m.side;ctx.fillRect(0,MN_BY,W,MN_BH);
-  ctx.fillStyle="#000";ctx.fillRect(0,MN_BY-8,W,8);ctx.fillRect(0,MN_BY+MN_BH,W,8);   // стальная рама
+  ctx.fillStyle="#000";ctx.fillRect(0,MN_BY-8,W,8);ctx.fillRect(0,MN_BY+MN_BH,W,8);
   ctx.fillStyle="#34302e";ctx.fillRect(0,MN_BY-9,W,1);ctx.fillRect(0,MN_BY+MN_BH+8,W,1);
   for(let x=20;x<W;x+=124){circ(x,MN_BY-4,2,"#3a3634");circ(x,MN_BY+MN_BH+4,2,"#3a3634")}}
 
 function mnHead(m){
-  if(menuT>=m.glAt){m.glAt=menuT+3+Math.random()*3;m.gl=2;m.glI=Math.random()*MN_TITLE.length|0;m.glX=(Math.random()<.5?-1:1)*(Math.random()<.5?2:3)}   // глитч на 2 кадра
-  for(let i=0;i<m.glyphs.length;i++){const q=m.glyphs[i],e=mnEase(i*.03,.18);if(e<=0)continue;   // 15 букв за 0.6 с
+  if(menuT>=m.glAt){m.glAt=menuT+3+Math.random()*3;m.gl=2;m.glI=Math.random()*MN_TITLE.length|0;m.glX=(Math.random()<.5?-1:1)*(Math.random()<.5?2:3)}
+  for(let i=0;i<m.glyphs.length;i++){const q=m.glyphs[i],e=mnEase(i*.03,.18);if(e<=0)continue;
     const hit=m.gl>0&&(i===m.glI||i===m.glI+1),y=104-(1-e)*14;
     if(hit){ctx.globalAlpha=.55;ctx.fillStyle=MN_BLOOD;ctx.fillRect(q.x,y+54,q.c.width,3)}
     ctx.globalAlpha=e;ctx.drawImage(q.c,q.x+(hit?m.glX:0),y)}
@@ -1668,7 +1579,7 @@ function mnItems(m){mrects.length=m.r.length;
     let dx=ox;
     if(on){const k=cl((menuT-m.selAt)/.12,0,1);dx+=2*k;
       ctx.fillStyle=m.fill;ctx.fillRect(r.x+ox,r.y+5,r.w*k,r.h-9);
-      ctx.fillStyle="#f2eeeb";ctx.fillRect(r.x+ox-14,r.y+5,4,r.h-9);ctx.fillRect(r.x+ox-14,r.y+5,14,3);ctx.fillRect(r.x+ox-14,r.y+r.h-7,14,3)}   // белая скоба
+      ctx.fillStyle="#f2eeeb";ctx.fillRect(r.x+ox-14,r.y+5,4,r.h-9);ctx.fillRect(r.x+ox-14,r.y+5,14,3);ctx.fillRect(r.x+ox-14,r.y+r.h-7,14,3)}
     ctx.globalAlpha=1;T(MN_NUM[i],m.fNum,r.x+dx+30,cy,on?MN_INK:MN_DIM,1,e);T(m.labels[i],m.fonts[i],r.x+dx+68,cy-m.sizes[i]/2,on?"#f2eeeb":"#8a8480",0,e)}}
 
 function mnPanel(m){const a=mnEase(.7,.5),s=m.str,x=MN_PX+20;if(a<=0)return;
@@ -1686,18 +1597,17 @@ function mnTicker(m){const c=m.tick,y=H-56;ctx.fillStyle="#000";ctx.fillRect(0,y
   ctx.globalAlpha=mnEase(.8,.6);for(let x=-((menuT*42)%c.width);x<W;x+=c.width)ctx.drawImage(c,x,y);ctx.globalAlpha=1}
 
 function drawMenu(){if(!MN)MN=mnBuild();const m=MN;if(m.lang!==getLang())mnText(m);
-  if(menuT<m.prevT){m.prevT=0;m.sel=-1;m.selAt=.55;m.glAt=2;m.gl=0;m.eyeAt=5;EYE=null}   // вернулись из игры — анимации заново
+  if(menuT<m.prevT){m.prevT=0;m.sel=-1;m.selAt=.55;m.glAt=2;m.gl=0;m.eyeAt=5;EYE=null}
   const dt=cl(menuT-m.prevT,0,.05);m.prevT=menuT;
   if(sel!==m.sel){if(m.sel>=0)m.selAt=menuT;m.sel=sel}
   m.par+=(cl(mnMX+Math.sin(menuT*.23)*.25,-1,1)-m.par)*Math.min(1,dt*4);
   ctx.drawImage(m.bg,0,0);mnWindow(m);
-  // пыль: после смены пункта 0.6 с летит быстрее
   const boost=1+6*cl(1-(menuT-m.selAt)/.6,0,1)*(menuT>=m.selAt?1:0),da=mnEase(.2,1);ctx.fillStyle=MN_INK;
   for(let i=0;i<DUST.length;i++){const d=DUST[i];d.x+=d.vx*dt*boost;d.y+=d.vy*dt*boost;if(d.y<-5){d.y=H+5;d.x=Math.random()*W}if(d.x<-5)d.x=W+5;else if(d.x>W+5)d.x=-5;
     ctx.globalAlpha=d.a*(.5+.5*Math.sin(menuT*1.5+d.p))*da;ctx.fillRect(d.x,d.y,d.r,d.r)}
   ctx.globalAlpha=1;
   mnHead(m);mnItems(m);mnPanel(m);mnTicker(m);
-  ctx.globalAlpha=.18;addNoise((menuT*24|0)%6);ctx.globalAlpha=1;   // зерно 24 раза в секунду
+  ctx.globalAlpha=.18;addNoise((menuT*24|0)%6);ctx.globalAlpha=1;
   ctx.drawImage(m.scan,0,0);fadeOv()}
 function drawControls(){ctx.fillStyle="#040404";ctx.fillRect(0,0,W,H);addNoise(ri(0,5));T(t("menu.controls"),F(64,1),W/2,80,"#ebebeb",1);
   [...(TOUCH?TOUCH_LINES:KEY_LINES),...GOAL].forEach((s,i)=>{const e=cl((ctlT-i*.06)/.35,0,1);T(t(s),F(24),W/2+(1-e)*-60,150+i*32,"#c8c8c8",1,e)});
@@ -1706,14 +1616,11 @@ const LORE=["lore.0","lore.1","lore.2","lore.3","lore.4","","lore.6"];
 function drawLore(){ctx.fillStyle="#020202";ctx.fillRect(0,0,W,H);addNoise(ri(0,5));
   LORE.forEach((s,i)=>{const a=cl((loreT-i*1.6)/1.2,0,1);if(a>0)T(t(s),F(34),W/2,190+i*56,i===6?"#f0f0f0":"#cfcfcf",1,a)});
   if(loreT>LORE.length*1.6)T(t(TOUCH?"lore.hint.touch":"lore.hint.pc"),F(26),W/2,H-50,"#787878",1,.5+.5*Math.sin(loreT*3));fadeOv()}
-// ---------------------------------------------------------------- выбор сложности
-// Цепочка запуска одиночной игры: меню → [экран сложности] → afterDiff → toLore → startGame.
-// Чтобы вставить шаг «Игровые условия»: в afterDiff вместо toLore() вызвать openConditions(PICK,toLore) (он сам решает, куда идти дальше).
 let DIFFCB=null,DSEL=1,DSPEED=false,diffT=0,PICK={diff:"normal",speed:false,cond:"normal"};
-const DIFF_IMG=DIFFS.map(d=>{const o={im:new Image(),ok:false};o.im.onload=()=>{o.ok=true};o.im.src="diff_"+d+".png";return o});   // нет файла — рисуется заглушка
+const DIFF_IMG=DIFFS.map(d=>{const o={im:new Image(),ok:false};o.im.onload=()=>{o.ok=true};o.im.src="diff_"+d+".png";return o});
 function openDiff(cb){DIFFCB=cb;diffT=0;fadeIn=.5;scene="diff"}
 const soloDiffCb=()=>({pick:afterDiff,back:()=>{scene="menu";fadeIn=.5}});
-function afterDiff(d,s){PICK={diff:d,speed:s,cond:"normal"};   // сложность выбрана → окно игровых условий (solo:true) → вступление
+function afterDiff(d,s){PICK={diff:d,speed:s,cond:"normal"};
   openConditions({mp:false,pick:id=>{PICK.cond=id;toLore()},back:()=>openDiff(soloDiffCb())})}
 function toLore(){fadeIn=.9;CH.lamp.stop();scene="lore";loreT=0}
 function diffPick(){const cb=DIFFCB;if(!cb)return;DIFFCB=null;blip("click",.7,0);cb.pick(DIFFS[DSEL],DSPEED)}
@@ -1750,10 +1657,8 @@ function diffClick(p){const L=diffLay();
   for(let i=0;i<4;i++)if(inR(L.cards[i],p)||inR(L.btns[i],p)){DSEL=i;diffPick();return}}
 function diffHover(p){const L=diffLay();for(let i=0;i<4;i++)if((inR(L.cards[i],p)||inR(L.btns[i],p))&&DSEL!==i){DSEL=i;blip("click",.3,0)}}
 
-// ---------------------------------------------------------------- выбор игровых условий (окно после сложности, тот же стиль)
-// openConditions({mp, pick:id=>…, back:()=>…}): mp=false — режимы solo, mp=true — режимы для мультиплеера. Если режим один — окно пропускается.
-let CONDCB=null,CSEL=0,CLIST=[],CPREV="normal",condT=0,CONDMP=false;   // CONDMP: в мультиплеере описания условий не показываем
-const COND_IMG={};   // cond_<id>.png рядом с index.html; нет файла — рисуется заглушка
+let CONDCB=null,CSEL=0,CLIST=[],CPREV="normal",condT=0,CONDMP=false;
+const COND_IMG={};
 const condImg=id=>COND_IMG[id]||(COND_IMG[id]=(()=>{const o={im:new Image(),ok:false};o.im.onload=()=>{o.ok=true};o.im.src="cond_"+id+".png";return o})());
 function openConditions(o){CONDMP=!!o.mp;CLIST=condList(!!o.mp);if(CLIST.length<2){o.pick(CLIST.length?CLIST[0].id:"normal");return}
   CONDCB=o;const i=CLIST.findIndex(m=>m.id===CPREV);CSEL=i>=0?i:0;condT=0;fadeIn=.5;scene="cond"}
@@ -1777,7 +1682,7 @@ function drawCond(){const L=condLay(),tc=TOUCH;ctx.fillStyle="#000";ctx.fillRect
     if(!on){ctx.fillStyle="rgba(0,0,0,.45)";ctx.fillRect(c.x,c.y,c.w,c.h)}
     ctx.save();if(on){ctx.shadowColor="#fff";ctx.shadowBlur=18}ctx.lineWidth=on?5:3;ctx.strokeStyle="#fff";ctx.strokeRect(c.x+1.5,c.y+1.5,c.w-3,c.h-3);ctx.restore();
     box(b,on?"#2a2a2a":"#101010",on?"#fff":"#9a9a9a",2);
-    {const nm=t(m.nameKey);let fz=tc?18:24;ctx.font=F(fz,1);while(fz>11&&ctx.measureText(nm).width>b.w-12){fz--;ctx.font=F(fz,1)}   // длинное название ужимаем под кнопку
+    {const nm=t(m.nameKey);let fz=tc?18:24;ctx.font=F(fz,1);while(fz>11&&ctx.measureText(nm).width>b.w-12){fz--;ctx.font=F(fz,1)}
       T(nm,F(fz,1),b.x+b.w/2,b.y+b.h/2,on?"#fff":"#bdbdbd",1)}
     const fs=tc?14:16,lh=fs+4;if(!CONDMP)wrapT(t(m.descKey),F(fs),c.w+L.gap-10,Math.floor(L.dh/lh)).forEach((ln,j)=>T(ln,F(fs),c.x+c.w/2,b.y+b.h+8+lh/2+j*lh,on?"#cfcfcf":"#7a7a7a",1))});
   box(L.back,"#101010","#9a9a9a",2);T(t("diff.back"),F(28,1),L.back.x+L.back.w/2,L.back.y+L.back.h/2,"#d0d0d0",1);
@@ -1799,7 +1704,6 @@ const MENU_ACTS=["play","mp","controls","settings"];
 function menuAct(a){blip("click",.7,0);if(a==="mp"){if(window.UI&&window.NET)UI.open("mp");else WN.toast(t("net.unavailable"))}else if(a==="settings")openSet();else if(a==="controls"){scene="controls";ctlT=0;fadeIn=.6}else if(a==="play"){openDiff(soloDiffCb())}}
 function menuKey(c){if(c==="ArrowUp"||c==="KeyW"){sel=(sel+3)%4;blip("click",.3,0)}else if(c==="ArrowDown"||c==="KeyS"){sel=(sel+1)%4;blip("click",.3,0)}else if(c==="Enter"||c==="Space")menuAct(MENU_ACTS[sel])}
 
-// ---------------------------------------------------------------- ввод
 const posOf=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
 addEventListener("keydown",e=>{if(window.UIOPEN)return;unlock();if(["Space","Tab","Backspace","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","F1","F11"].includes(e.code))e.preventDefault();
   if(DBG.key(e,scene==="game"?game:null))return;if(e.repeat)return;const code=tr(e.code);keys.add(code);if(scene==="game"&&game.mode==="play"&&SET.sprintTog&&(code==="ShiftLeft"||code==="ShiftRight"))sprintLatch=!sprintLatch;
@@ -1820,10 +1724,10 @@ cv.addEventListener("pointerdown",e=>{if(window.UIOPEN)return;unlock();e.prevent
   else if(scene==="diff")diffClick(p);
   else if(scene==="cond")condClick(p);
   else if(scene==="lore"){if(loreT>.8)startGame()}
-  else if(scene==="game"){const wasPlay=game.mode==="play"||game.mode==="final"||game.mode==="lift";game.tap(p);if(e.pointerType==="touch"&&wasPlay)game.touchEv("down",e.pointerId,p)}});
-cv.addEventListener("pointermove",e=>{const p=posOf(e);
+  else if(scene==="game"){const wasPlay=game.mode==="play"||game.mode==="final"||game.mode==="lift";game.tap(p);game.dragStart(p);if(e.pointerType==="touch"&&wasPlay)game.touchEv("down",e.pointerId,p)}});
+cv.addEventListener("pointermove",e=>{const p=posOf(e);if(scene==="game"&&game)game.dragMove(p);
   if(e.pointerType==="touch"){if(scene==="game")game.touchEv("move",e.pointerId,p)}else if(scene==="menu")mrects.forEach((r,i)=>{if(inR(r,p)&&sel!==i){sel=i;blip("click",.3,0)}});else if(scene==="diff")diffHover(p);else if(scene==="cond")condHover(p)});
-const up=e=>{if(e.pointerType==="touch"&&scene==="game")game.touchEv("up",e.pointerId,posOf(e))};
+const up=e=>{if(scene==="game"&&game)game.dragEnd(posOf(e));if(e.pointerType==="touch"&&scene==="game")game.touchEv("up",e.pointerId,posOf(e))};
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
 cv.addEventListener("wheel",e=>{if(scene==="game"&&game&&game.mode==="play"&&!window.UIOPEN){e.preventDefault();game.wheel(e.deltaY>0?1:-1)}},{passive:false});
 const rot=document.getElementById("rot");
@@ -1831,25 +1735,18 @@ function resize(){const s=Math.min(innerWidth/W,innerHeight/H);cv.style.width=W*
   const portrait=TOUCH&&innerHeight>innerWidth;rot.style.display=portrait?"flex":"none";if(portrait&&scene==="game"&&game.live)game.pause(true)}
 addEventListener("resize",resize);resize();
 
-// ================================================================ РЕЖИМ РАЗРАБОТЧИКА
-// Только ПК (!TOUCH) и только одиночная игра (!game.mp). В мультиплеере и на тач-устройствах все проверки
-// возвращают «выключено», а накопленное состояние сбрасывается — включить режим там нельзя ни при каких условиях.
-// Доступ: 1) набрать секретную последовательность SECRET (цифры в меню или в игре, пауза между нажатиями ≤ 2 с)
-//         либо открыть игру с ?wndev в адресе;  2) нажать F1.  До этого F1–F8 ведут себя как обычно (ничего не делают/браузер).
-// F1 вкл/выкл режим · F2 ноуклип · F3 миникарта · F4 бессмертие · F5 прыжок+рывок · F6 спидхак · F7 джампхак · F8 телепорт
-//   F9 выбор акта (лабиринт / лифт / финал) · F10 стрелки-подсказки: ключи, код, детали, рубильники, ворота/лифт
 const DBG=(()=>{
   const SECRET=["Digit1","Digit9","Digit8","Digit4","Digit0","Digit6","Digit2","Digit7"],GAP=2000;
-  const SPEED_K=2.5,JUMP_VZ=3.2,BASE_VZ=2.2;                  // множитель скорости; стартовая vz прыжка (обычная = 2.2)
-  const CELL=5,MW=SZ*CELL,MX=W-30-MW,MY=176;                  // миникарта: правый край, под списком целей HUD
+  const SPEED_K=2.5,JUMP_VZ=3.2,BASE_VZ=2.2;
+  const CELL=5,MW=SZ*CELL,MX=W-30-MW,MY=176;
   const FLAGS=[["noclip","NOCLIP"],["map","MAP"],["god","GOD"],["air","AIR"],["speed","SPD"],["jump","JMP"],["hint","HINT"],["sel","ACT"]];
   const TILE={0:"#1a1a1a",1:"#8c8c8c",2:"#3d7ac4",3:"#d9902b",4:"#3cb371",5:"#46a0ff",6:"#7d5a22",7:"#4a3a2a",8:"#b84a4a"};
   const MON_COL=["#ff3b3b","#ffa040","#c35cff"];
   let armed=location.search.includes("wndev"),seq=0,seqT=0,mx=-1,my=-1;
 
   const state=()=>({on:false,noclip:false,map:false,god:false,air:false,speed:false,jump:false,hint:false,sel:false,selI:0,pick:false});
-  const ok=g=>!!g&&!g.mp&&!TOUCH;                                  // единственный «шлюз»: ПК + одиночная
-  const f=(g,k)=>ok(g)&&!!g.dbg&&g.dbg.on&&!!g.dbg[k];              // активен ли флаг k
+  const ok=g=>!!g&&!g.mp&&!TOUCH;
+  const f=(g,k)=>ok(g)&&!!g.dbg&&g.dbg.on&&!!g.dbg[k];
   const cellAt=p=>{const cx=Math.floor((p[0]-MX)/CELL),cy=Math.floor((p[1]-MY)/CELL);return cx>=0&&cy>=0&&cx<SZ&&cy<SZ?[cx,cy]:null};
   const free=(g,c)=>{const L=g.level,fl=g.player.floor,x=c[0]+.5,y=c[1]+.5;
     return!L.solid(x,y,fl)&&!L.floors[fl].stands.some(n=>hyp(n.x-x,n.y-y)<.8)&&hyp(L.stairs.x-x,L.stairs.y-y)>=.8};
@@ -1857,7 +1754,7 @@ const DBG=(()=>{
     g.interact=null;g.notify("DBG: телепорт в ("+c[0]+", "+c[1]+")",1.5)};
   const endPick=(g,relock)=>{g.dbg.pick=false;if(relock&&g.mode==="play")lock()};
 
-  function track(code){                                            // секретная последовательность (ничего не потребляет)
+  function track(code){
     const now=performance.now();if(now-seqT>GAP)seq=0;seqT=now;
     if(code===SECRET[seq])seq++;else seq=code===SECRET[0]?1:0;
     if(seq===SECRET.length){seq=0;armed=true;console.info("[DBG] режим разработчика разблокирован — F1 (только ПК, одиночная игра)")}}
@@ -1871,7 +1768,7 @@ const DBG=(()=>{
     else if(free(g,c)){tp(g,c);endPick(g,true)}
     else g.notify("DBG: клетка занята",1.2)}
 
-  function actJump(g,i){if(!ok(g))return;const d=g.dbg;d.sel=false;d.pick=false;   // F9: выбор акта, прыжок в выбранный
+  function actJump(g,i){if(!ok(g))return;const d=g.dbg;d.sel=false;d.pick=false;
     if(i===0){g.new_game();g.notify("DBG: акт 1 — лабиринт",1.5)}
     else if(i===1){g.fin=null;g.touch.fin=false;CH.final.stop();g.lift_begin();g.grab(true);g.notify("DBG: акт 2 — лифт",1.5)}
     else if(i===2){g.touch.lift=false;g.fin_begin();g.notify("DBG: финал — коридор",1.5)}
@@ -1885,7 +1782,7 @@ const DBG=(()=>{
 
   const HK={key:["КЛЮЧ","#ffd23c"],code:["КОД","#6cff7a"],codeA:["КОД 1/2","#6cff7a"],codeB:["КОД 2/2","#6cff7a"],gear:["ШЕСТЕРНЯ","#46a0ff"],fuel:["ТОПЛИВО","#ff9a3c"],
     panel:["РУБИЛЬНИК","#c35cff"],gate:["ВОРОТА","#ffffff"],lift:["ЛИФТ","#ffffff"]};
-  function hints(g){   // F10: стрелки к целям побега на этом этаже; цели на другом этаже ведут к лестнице
+  function hints(g){
     const L=g.level,p=g.player,fl=p.floor,out=[];
     const add=(k,x,y,f)=>{if(f===fl)out.push([k,x,y,""]);else out.push([k,L.stairs.x,L.stairs.y,"→ этаж "+(f+1)])};
     if(!g.noObj){
@@ -1907,11 +1804,11 @@ const DBG=(()=>{
   function minimap(g,d){const L=g.level,p=g.player,fl=p.floor,grid=L.floors[fl].grid;
     ctx.save();ctx.fillStyle="rgba(0,0,0,.75)";ctx.fillRect(MX-4,MY-20,MW+8,MW+24);
     for(let y=0;y<SZ;y++)for(let x=0;x<SZ;x++){const v=grid[y][x];ctx.fillStyle=TILE[v]||"#777";ctx.fillRect(MX+x*CELL,MY+y*CELL,CELL,CELL)}
-    for(const n of L.floors[fl].stands){ctx.fillStyle=n.opened[0]&&n.opened[1]?"#5c5c5c":"#ffd23c";ctx.fillRect(MX+n.x*CELL-2,MY+n.y*CELL-2,4,4)}   // тумбочки
-    ctx.fillStyle="#ff4fd8";ctx.fillRect(MX+L.stairs.x*CELL-3,MY+L.stairs.y*CELL-3,6,6);                                                      // лестница
+    for(const n of L.floors[fl].stands){ctx.fillStyle=n.opened[0]&&n.opened[1]?"#5c5c5c":"#ffd23c";ctx.fillRect(MX+n.x*CELL-2,MY+n.y*CELL-2,4,4)}
+    ctx.fillStyle="#ff4fd8";ctx.fillRect(MX+L.stairs.x*CELL-3,MY+L.stairs.y*CELL-3,6,6);
     let other=0;
     for(const m of g.monsters){if(m.floor!==fl){other++;continue}circ(MX+m.x*CELL,MY+m.y*CELL,3.5,MON_COL[m.type]||"#f33")}
-    const px=MX+p.x*CELL,py=MY+p.y*CELL;                                                                                                       // игрок + направление
+    const px=MX+p.x*CELL,py=MY+p.y*CELL;
     ctx.strokeStyle="#fff";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+Math.cos(p.angle)*8,py+Math.sin(p.angle)*8);ctx.stroke();
     circ(px,py,3,"#fff");
     if(d.pick){const c=cellAt([mx,my]);if(c){ctx.lineWidth=2;ctx.strokeStyle=free(g,c)?"#6cff7a":"#ff4040";ctx.strokeRect(MX+c[0]*CELL-1,MY+c[1]*CELL-1,CELL+2,CELL+2)}}
@@ -1919,21 +1816,20 @@ const DBG=(()=>{
     T("ЭТАЖ "+(fl+1)+(other?"  · монстров на др. этаже: "+other:""),F(12),MX,MY-16,"#c8c8c8");
     if(d.pick)T("клик / F8 — телепорт · Esc — отмена",F(12),MX,MY+MW+3,"#6cff7a")}
 
-  cv.addEventListener("pointermove",e=>{[mx,my]=posOf(e)});        // позиция курсора для выбора клетки
+  cv.addEventListener("pointermove",e=>{[mx,my]=posOf(e)});
 
   return{
     state,f,
-    spd:g=>f(g,"speed")?SPEED_K:1,                                // множитель скорости ходьбы/бега
-    air:g=>g.speedrun||f(g,"air"),                            // доступны ли прыжок и рывок (спидран-режим или F5)
-    vz:g=>f(g,"jump")?JUMP_VZ:BASE_VZ,                            // стартовая вертикальная скорость прыжка
-    oob:(x,y)=>x<.3||y<.3||x>SZ-.3||y>SZ-.3,                      // границы карты (в ноуклипе за них не выходим)
+    spd:g=>f(g,"speed")?SPEED_K:1,
+    air:g=>g.speedrun||f(g,"air"),
+    vz:g=>f(g,"jump")?JUMP_VZ:BASE_VZ,
+    oob:(x,y)=>x<.3||y<.3||x>SZ-.3||y>SZ-.3,
     picking:g=>ok(g)&&g.dbg.pick,
     selecting:g=>ok(g)&&!!g.dbg&&!!g.dbg.sel,
-    // вызывается из keydown. true — клавиша потреблена (дальше в игру не идёт)
     key(e,g){
       if(TOUCH||(g&&g.mp))return false;
       if(!armed){if(!e.repeat)track(e.code);return false}
-      if(!g)return false;                                          // в меню разблокировка есть, но включать режим нечему
+      if(!g)return false;
       const d=g.dbg,c=e.code;
       if(c==="F1"){e.preventDefault();if(e.repeat)return true;
         if(d.on){if(d.pick)endPick(g,true);g.dbg=state()}else d.on=true;return true}
@@ -1944,7 +1840,7 @@ const DBG=(()=>{
         if(c==="ArrowUp"||c==="KeyW"){d.selI=(d.selI+3)%4;return true}
         if(c==="ArrowDown"||c==="KeyS"){d.selI=(d.selI+1)%4;return true}
         if(c==="Enter"||c==="Space"){actJump(g,d.selI);return true}
-        return true}   // меню открыто — остальной ввод не проходит
+        return true}
       if(!/^F([2-9]|10)$/.test(c))return false;
       e.preventDefault();if(e.repeat)return true;
       switch(c){
@@ -1958,27 +1854,23 @@ const DBG=(()=>{
         case"F9":d.sel=!d.sel;d.selI=0;if(d.sel){d.hint=false;unlockMouse()}else if(g&&["play","lift","final"].includes(g.mode))lock();break
         case"F10":d.hint=!d.hint;break}
       return true},
-    // клик по канвасу. true — клик потреблён (телепорт по миникарте)
     click(g,p){
       if(!ok(g)||!g.dbg.on)return false;
       if(g.dbg.sel){const x=W/2-230,y=H/2-160;for(let i=0;i<4;i++)if(inR(rect(x,y+66+i*48,460,40),p)){actJump(g,i);return true}return true}
       if(!g.dbg.pick)return false;
       const c=cellAt(p);
-      if(!c){g.dbg.pick=false;return false}                        // клик мимо карты — выходим из выбора, дальше обычный tap (вернёт захват мыши)
+      if(!c){g.dbg.pick=false;return false}
       if(!free(g,c)){g.notify("DBG: клетка занята",1.2);return true}
       tp(g,c);endPick(g,true);return true},
-    // каждый кадр из Game.update, после update_extra
     update(g,dt){
-      if(!ok(g)){if(g.dbg&&g.dbg.on)g.dbg=state();return}         // мультиплеер/тач — гарантированный сброс
+      if(!ok(g)){if(g.dbg&&g.dbg.on)g.dbg=state();return}
       const d=g.dbg;if(!d.on)return;const p=g.player;
       if(d.pick&&g.mode!=="play")d.pick=false;
-      if(d.god){g.sane=1;p.trapped=0}                              // рассудок на максимум, капкан снят
-      if(d.speed){p.stamina=1;p.exhausted=false}},                 // бесконечная выносливость
-    // из Game.draw, после hud()
+      if(d.god){g.sane=1;p.trapped=0}
+      if(d.speed){p.stamina=1;p.exhausted=false}},
     draw(g){if(!ok(g)||!g.dbg.on)return;if(g.dbg.hint&&g.mode==="play"&&!g.fin)hints(g);if(g.dbg.sel)actMenu(g);bar(g.dbg);if(g.dbg.map&&g.mode!=="spec")minimap(g,g.dbg)}
   }})();
 
-// ---------------------------------------------------------------- старт и цикл
 function init(){for(let i=0;i<6;i++){const c=document.createElement("canvas");c.width=W/4;c.height=H/4;const g=c.getContext("2d"),d=g.createImageData(W/4,H/4),u=new Uint32Array(d.data.buffer);
     for(let k=0;k<u.length;k++){const v=Math.random()*64|0;u[k]=0xFF000000|(v<<16)|(v<<8)|v}g.putImageData(d,0,0);noise.push(c)}
   for(const[arr,fn]of[[noiseR,v=>[v*2.4,v*.1,v*.1]],[noiseB,v=>[v*3,v*2.5,v*1.8]]])for(let i=0;i<6;i++){const c=document.createElement("canvas");c.width=W/4;c.height=H/4;
@@ -2000,7 +1892,6 @@ requestAnimationFrame(frame);
 const fl=Promise.all([document.fonts.load("26px MonoFont","Аб"),document.fonts.load("26px MonoFontBold","Аб")]).catch(()=>{});
 Promise.race([fl,new Promise(r=>setTimeout(r,4000))]).then(()=>{for(let t=0;t<3;t++)if(!JUMPS[t])buildJump(t,false);init()});
 
-// ---------------------------------------------------------------- мультиплеер: мост WN для net.js
 const $el=id=>document.getElementById(id);let toastT=null,wired=false;
 function showHud(g){const sp=!!(g&&g.speedrun),t=$el("wn-timer");if(t){t.style.display=sp?"block":"none";t.textContent="00:00.0"}
   for(const id of["btn-jump","btn-dash"]){const b=$el(id);if(b)b.style.display=sp&&TOUCH?"block":"none"}}
@@ -2013,9 +1904,8 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 window.WN={
   start(o){o=o||{};wireButtons();if(window.UI)UI.close();CH.lamp.stop();unlock();if(game)game.stopLoops();
     game=new Game({mp:true,seed:o.seed,diff:o.diff,speed:o.speed,cond:o.cond});scene="game";showHud(game);resize()},
-  // экран сложности → окно условий (mp:true) для лобби: o={pick:(diff,speed,cond)=>…, back:()=>…}; «Назад» в условиях возвращает на сложность
   pickDiff(o){if(window.UI)UI.close();unlock();const dcb={pick:(d,s)=>openConditions({mp:true,pick:id=>o.pick(d,s,id),back:()=>openDiff(dcb)}),back:o.back};openDiff(dcb)},
-  conds(){return condList(true)},   // [{id,nameKey,descKey,…}] — для выпадающего списка в лобби (net.js)
+  conds(){return condList(true)},
   event(ev){if(ev&&game&&game.mp)game.net_ev(ev)},
   backToLobby(){dropGame();if(window.UI)UI.open("lobby")},
   toMenu(){if(window.UI)UI.close();dropGame()},
@@ -2025,7 +1915,6 @@ window.WN={
   releaseKeys(){keys.clear();mouseDX=0;if(game)game.touch.reset()}
 };
 
-// ---------------------------------------------------------------- настройки: интерфейс и применение
 let fpsT=0,fpsC=0,fovApplied=SET.fov,setPrev=false,bindingEl=null;
 function fpsTick(raw){if(!SET.showFps)return;fpsT+=raw;fpsC++;if(fpsT>=.5){const e=$el("wn-fps");if(e)e.textContent=Math.round(fpsC/fpsT)+" FPS";fpsT=0;fpsC=0}}
 function updReload(){const b=$el("set-reload");if(b)b.style.display=SET.qual!==Q0?"block":"none"}
@@ -2073,7 +1962,7 @@ const KLAB={use:"kb.use",torch:"kb.torch",cracker:"kb.cracker",item:"kb.item",cy
 const KN={ShiftLeft:"Shift",ShiftRight:"key.shiftr",ControlLeft:"Ctrl",ControlRight:"key.ctrlr",AltLeft:"Alt",AltRight:"key.altr",CapsLock:"Caps Lock"};
 const kname=c=>t(KN[c]||c.replace(/^(Key|Digit)/,""));
 const RESV=/^(Escape|Space|Enter|NumpadEnter|Tab|Backspace|F\d+|KeyW|KeyA|KeyS|KeyD|Arrow\w+|Digit[1-5]|Numpad[1-4]|Meta\w*|ContextMenu)$/;
-const SET_FB={"set.mono":"Чёрно-белый стиль","set.ceil":"Текстура потолка","set.chat":"Чат"};   // запасные подписи, пока нет ключей в lang.js
+const SET_FB={"set.mono":"Чёрно-белый стиль","set.ceil":"Текстура потолка","set.chat":"Чат"};
 const tf=k=>{let s;try{s=t(k)}catch(e){}return s&&s!==k?s:(SET_FB[k]||k)};
 function mk(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 function setBind(a,code){const cur=SET.keys[a]||DEFK[a];
@@ -2118,7 +2007,6 @@ function wireSettings(){
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",wireSettings);else wireSettings();
 addEventListener("langchange",()=>{buildSet()});
 
-// Выбор скина в окне мультиплеера (сохраняется; net.js читает wn_skin при входе в комнату)
 (()=>{const sel=document.getElementById("mp-skin"),cv=document.getElementById("skin-prev");if(!sel||!cv)return;
   const draw=()=>{const sp=SKINS[+sel.value]||SPR_PLY,g=cv.getContext("2d");cv.width=sp.w;cv.height=sp.h;const im=g.createImageData(sp.w,sp.h);
     for(let i=0;i<sp.w*sp.h;i++){im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=sp.gy[i];im.data[i*4+3]=sp.al[i]}g.putImageData(im,0,0)};

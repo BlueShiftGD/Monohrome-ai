@@ -1,22 +1,3 @@
-// net.js — мультиплеер, аккаунты, друзья, открытые комнаты и чат для WORST NIGHTMARE (Firebase Realtime Database, SDK v10, ES-модули).
-// Подключается в index.html после lang.js: <script type="module" src="net.js"></script>.
-//
-// Три независимых проекта Firebase:
-//   dbGame   (приложение по умолчанию, worst-nightmare) — lobbies/{CODE}/{meta,players,mon,ev}. Правила НЕ менялись.
-//   dbSocial (приложение "social") — Auth + users / friendRequests / friends / invites.
-//   dbChat   (приложение "chat", вход анонимный) — global_chat, public_lobbies.
-//
-// Команда в лобби/игре: события lobbies/{CODE}/ev с {type:"chat", txt} (тот же путь и формат, что у остальных событий,
-// правила dbGame менять не нужно, пока они не запрещают лишнее поле txt в событии).
-//
-// Элементы index.html, которые ищет этот файл (все необязательные — если элемента нет, соответствующая часть просто молчит):
-//   лобби/вход:  p-mp, p-lobby, mp-err, nick, btn-create, code-in, btn-join, btn-mp-back, mp-vis(select open|private), pub-list(ul), pub-empty,
-//                lb-code, lb-count, lb-players, lb-max, lb-diff, lb-speed, lb-vis, btn-start, lb-wait, btn-leave, btn-copy
-//   кнопки в углу: btn-prof, btn-fr
-//   профиль:     p-prof, prof-tab-login, prof-tab-reg, prof-guest, prof-user, prof-nick-wrap, prof-nick, prof-email, prof-pass, btn-prof-submit,
-//                btn-google, btn-logout, prof-name, prof-mail, prof-nick2, btn-nick-save, prof-err, btn-prof-close
-//   друзья:      p-fr, fr-login-note, btn-fr-login, fr-body, fr-search, btn-fr-search, fr-result, fr-req-list(ul), fr-list(ul), fr-msg, btn-fr-close
-//   чат:         chat, btn-chat-toggle, chat-tab-g, chat-tab-t, chat-log-g, chat-log-t, chat-in, chat-send, btn-chat-close, btn-chat
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getDatabase, ref, set, get, update, remove, push, query, orderByChild, equalTo, limitToLast, serverTimestamp,
   onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, runTransaction, goOffline, goOnline }
@@ -53,15 +34,13 @@ const configChat = {
   appId: "1:749651666373:web:e5752084579aa0a08c57ac"
 };
 
-const SEND_MS = 66;            // ≤ 15 отправок координат в секунду
-const HIDE_GRACE_MS = 15000;   // свернул вкладку/браузер дольше этого времени — игрок удаляется из комнаты
+const SEND_MS = 66;
+const HIDE_GRACE_MS = 15000;
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const MODES = ["normal", "nightmare", "speed"];   // legacy-поле meta.mode / public_lobbies.mode (для старых клиентов)
+const MODES = ["normal", "nightmare", "speed"];
 const DIFFS = ["easy", "normal", "hard", "nightmare"];
-// сложность и спидран из меты (старые лобби без diff: mode nightmare → кошмар, mode speed → спидран)
 const metaDiff = m => ({ diff: DIFFS.includes(m && m.diff) ? m.diff : (m && m.mode === "nightmare" ? "nightmare" : "normal"),
   speed: m && m.speed != null ? !!m.speed : !!(m && m.mode === "speed") });
-// условие катки (режим из script.js → MODES) лежит в meta.cond; неизвестное/отсутствующее → "normal" (Game сам проверит доступность в MP)
 const metaCond = m => (m && typeof m.cond === "string" && /^[a-z0-9_]{1,24}$/i.test(m.cond)) ? m.cond : "normal";
 const legacyMode = (diff, speed) => speed ? "speed" : diff === "nightmare" ? "nightmare" : "normal";
 const CHAT_MAX = 50, CHAT_GAP = 1500, CHAT_LEN = 150;
@@ -73,7 +52,6 @@ const showEl = (id, v, d) => { const e = $(id); if (e) e.style.display = v ? (d 
 const myId = Math.random().toString(36).slice(2, 10);
 const toast = s => { if (window.WN && WN.toast) WN.toast(s); };
 
-// Понятный локализованный текст из любой ошибки (наши ключи, коды Firebase Auth, PERMISSION_DENIED, офлайн).
 const tp = k => t(k, { host: location.hostname || location.host || "—", project: configSocial.projectId, proto: location.protocol });
 function errText(e) {
   if (!navigator.onLine) return t("err.offline");
@@ -86,9 +64,9 @@ function errText(e) {
   return t("err.generic");
 }
 
-const app = initializeApp(firebaseConfig);                  // игровая база (по умолчанию)
-const db = getDatabase(app);                                // dbGame
-const authGame = getAuth(app);                              // анонимный вход: без него правила не пустят в lobbies
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const authGame = getAuth(app);
 const appSocial = initializeApp(configSocial, "social");
 const authSocial = getAuth(appSocial);
 const dbSocial = getDatabase(appSocial);
@@ -96,14 +74,14 @@ const appChat = initializeApp(configChat, "chat");
 const authChat = getAuth(appChat);
 const dbChat = getDatabase(appChat);
 
-const roster = new Map();      // все игроки лобби, включая себя: id -> {id,n,j}
+const roster = new Map();
 let joined = false, unsubs = [], evUnsub = null, chatEvUnsub = null;
 let lobbyRef, metaRef, playersRef, monRef, evRef, meRef;
 let lastSent = 0, lastJson = "", everConn = false, wasConn = false, hideT = null, wentOffline = false;
 
 const NET = window.NET = {
   id: myId, nick: "", room: null, host: false, meta: null, inGame: false,
-  players: new Map(),          // удалённые игроки (без себя) с интерполяцией
+  players: new Map(),
   mon: null,
   pushState(st) {
     if (!joined) return;
@@ -142,7 +120,7 @@ const NET = window.NET = {
     const snap = await get(ref(db, "lobbies/" + code));
     if (!snap.exists()) throw new Error("net.err.notfound");
     const v = snap.val(), meta = v.meta, pl = v.players || {};
-    if (!meta || !Object.keys(pl).length) {            // «осиротевшая» комната без игроков
+    if (!meta || !Object.keys(pl).length) {
       remove(ref(db, "lobbies/" + code)).catch(() => {});
       throw new Error("net.err.notfound");
     }
@@ -152,8 +130,8 @@ const NET = window.NET = {
     const me = ref(db, `lobbies/${code}/players/${myId}`);
     await onDisconnect(me).remove();
     const res = await runTransaction(ref(db, `lobbies/${code}/players`), cur => {
-      if (cur === null) return cur;                    // кэша ещё нет — SDK повторит вызов с реальными данными
-      if (Object.keys(cur).length >= meta.max) return; // отмена: переполнено
+      if (cur === null) return cur;
+      if (Object.keys(cur).length >= meta.max) return;
       cur[myId] = { n: NET.nick, j: Date.now() };
       return cur;
     });
@@ -175,16 +153,15 @@ const NET = window.NET = {
   async start() {
     if (!NET.host || !joined) return;
     const seed = Math.floor(Math.random() * 2147483647);
-    unlistPublic();                                    // комната начала игру — убираем из списка открытых
+    unlistPublic();
     await update(lobbyRef, { "meta/status": "playing", "meta/seed": seed, ev: null, mon: null });
   },
   async backToLobby() {
     if (!NET.host || !joined) return;
     await update(lobbyRef, { "meta/status": "lobby", ev: null, mon: null });
   },
-  // --- для script.js
-  solo(on) { solo = !!on; updateStatus(); },          // одиночная игра идёт / закончилась (статус «В игре»)
-  setChat(v) { setChat(v); },                         // «Чат: вкл/выкл» из настроек
+  solo(on) { solo = !!on; updateStatus(); },
+  setChat(v) { setChat(v); },
   user() { return me; }
 };
 
@@ -214,7 +191,7 @@ function enter(code) {
   evRef = ref(db, `lobbies/${code}/ev`);
   meRef = ref(db, `lobbies/${code}/players/${myId}`);
   let skin = 0; try { skin = +localStorage.getItem("wn_skin") || 0; } catch (e) {}
-  set(ref(db, `lobbies/${code}/players/${myId}/k`), skin).catch(() => {});   // скин отдельной записью: со старыми правилами просто не сохранится
+  set(ref(db, `lobbies/${code}/players/${myId}/k`), skin).catch(() => {});
   roster.clear(); NET.players.clear(); NET.meta = null; NET.inGame = false;
   unsubs.push(onValue(metaRef, onMeta));
   unsubs.push(onChildAdded(playersRef, onPlayer));
@@ -272,7 +249,7 @@ function onGone(s) {
   const id = s.key, r = NET.players.get(id);
   roster.delete(id); NET.players.delete(id);
   if (r && NET.inGame) toast(t("net.left", { who: r.n }));
-  if (NET.meta && NET.meta.host === id) electHost(id);   // хост ушёл — передаём роль следующему
+  if (NET.meta && NET.meta.host === id) electHost(id);
   syncPublic();
   renderLobby();
 }
@@ -284,7 +261,7 @@ function electHost(old) {
 
 function onConn(s) {
   const c = !!s.val();
-  if (c && everConn && !wasConn && joined) {             // переподключились — проверим, что нас не удалили
+  if (c && everConn && !wasConn && joined) {
     get(meRef).then(sn => { if (joined && !sn.exists()) hardLeave("net.lost"); }).catch(() => {});
   }
   if (c) everConn = true;
@@ -299,7 +276,6 @@ function hardLeave(key) {
   if (was) WN.lost(t(key));
 }
 
-// Свернул браузер/вкладку на телефоне → через HIDE_GRACE_MS уходим офлайн, сервер срабатывает onDisconnect().remove().
 document.addEventListener("visibilitychange", () => {
   if (!joined) return;
   if (document.hidden) {
@@ -315,7 +291,6 @@ addEventListener("pagehide", () => {
   if (me) set(ref(dbSocial, "users/" + me.uid + "/status"), "offline").catch(() => {});
 });
 
-// ================================================================ открытые комнаты (dbChat/public_lobbies)
 let pubWanted = false, pubRef = null, pubLast = "", pubData = {}, pubUnsub = null;
 
 function syncPublic() {
@@ -332,7 +307,7 @@ function syncPublic() {
     onDisconnect(r).remove().then(() => set(r, data)).catch(e => console.warn("public lobby", e));
   } else update(pubRef, { mode: data.mode, diff: data.diff, players: data.players, max: data.max }).catch(() => {});
 }
-async function unlistPublic() {                          // убрать из списка, но «открытость» запомнить (вернёмся в лобби — снова появится)
+async function unlistPublic() {
   const r = pubRef; pubRef = null; pubLast = "";
   if (!r) return;
   try { await onDisconnect(r).cancel(); } catch (e) {}
@@ -362,7 +337,6 @@ function renderPublic() {
   });
 }
 
-// ================================================================ чат
 let chatOn = true;
 try { chatOn = localStorage.getItem("wn_chat") !== "0"; } catch (e) {}
 let chatReady = false, chatUid = null, gUnsubs = [], gKeys = [], gEls = new Map(), gLive = false, lastSend = 0;
@@ -413,7 +387,7 @@ function addGlobal(key, v) {
   if (row) gEls.set(key, row);
   if (gLive && v.u !== chatUid) noteIncoming("g", v.n, v.t);
   gKeys.push(key);
-  while (gKeys.length > CHAT_MAX) {                      // автоочистка: самые старые удаляем из базы
+  while (gKeys.length > CHAT_MAX) {
     const old = gKeys.shift(), el = gEls.get(old);
     if (el) { el.remove(); gEls.delete(old); }
     remove(ref(dbChat, "global_chat/" + old)).catch(() => {});
@@ -510,7 +484,6 @@ on("btn-chat-close", "click", closeChat);
 const bch = on("btn-chat", "pointerdown", e => { e.preventDefault(); e.stopPropagation(); openChat(); });
 if (bch) bch.addEventListener("mousedown", e => e.preventDefault());
 
-// ================================================================ аккаунт, друзья, приглашения, статус (dbSocial)
 let me = null, solo = false, lastStatus = "", profMode = "login", regNick = null, welcomePending = false, reqLoaded = false;
 let sUnsubs = [];
 const friendsMap = new Map(), reqIn = new Map(), profInflight = new Map(), sentInv = new Set();
@@ -574,7 +547,6 @@ function updateStatus() {
   set(ref(dbSocial, "users/" + me.uid + "/status"), s).catch(() => { lastStatus = ""; });
 }
 
-// ---- вход / регистрация / выход
 function profMsg(text, isErr) {
   const e = $("prof-err");
   if (e) { e.textContent = text || ""; e.style.color = isErr ? "" : "#9ad59a"; }
@@ -610,17 +582,16 @@ async function doRegister() {
     await ensureProfile(cred.user, nick);
   } finally { regNick = null; }
 }
-// Google: ошибку (локализованный текст + реальные code/message) показываем прямо под кнопкой #google-err.
 let googleBusy = false;
 function googleMsg(text) { const e = $("google-err"); if (e) e.textContent = text || ""; else if (text) profMsg(text, true); }
 function googleErrText(e) {
   const c = (e && e.code) || "", m = (e && e.message) || String(e);
-  const head = !c && /PERMISSION_DENIED/i.test(m) ? tp("err.google.profile") : errText(e);   // c === "auth/unauthorized-domain" → текст с location.hostname
+  const head = !c && /PERMISSION_DENIED/i.test(m) ? tp("err.google.profile") : errText(e);
   return head + "\n" + (c ? "code: " + c + "\n" : "") + "message: " + m;
 }
 async function doGoogle() {
   googleMsg("");
-  if (!/^https?:$/.test(location.protocol)) {            // file://, capacitor:// и т. п.
+  if (!/^https?:$/.test(location.protocol)) {
     console.error("Google auth", new Error("page opened over " + location.protocol));
     googleMsg(tp("err.file") + "\nprotocol: " + location.protocol);
     return;
@@ -628,7 +599,7 @@ async function doGoogle() {
   googleBusy = true; welcomePending = true;
   try {
     const cred = await signInWithPopup(authSocial, new GoogleAuthProvider());
-    await ensureProfile(cred.user, null);                // если правила БД запретят users/<uid> — увидим это здесь
+    await ensureProfile(cred.user, null);
     if (!me) startSocial(cred.user);
   } catch (err) {
     welcomePending = false;
@@ -653,7 +624,7 @@ function renderProfile() {
   showEl("prof-guest", !me); showEl("prof-user", !!me);
   setProfMode(profMode);
   if (!me) return;
-  setText("prof-name", me.nick ? me.nick + " " + tag(me.uid) : t("prof.loading")); setText("prof-mail", me.email);   // почту видит только сам игрок
+  setText("prof-name", me.nick ? me.nick + " " + tag(me.uid) : t("prof.loading")); setText("prof-mail", me.email);
   const n2 = $("prof-nick2"); if (n2 && document.activeElement !== n2) n2.value = me.nick;
 }
 on("prof-tab-login", "click", () => { setProfMode("login"); profMsg(""); });
@@ -665,7 +636,6 @@ on("btn-nick-save", "click", () => guardProf(saveNick));
 on("prof-pass", "keydown", e => { if (e.key === "Enter") { const b = $("btn-prof-submit"); if (b) b.click(); } });
 on("btn-prof-close", "click", () => UI.back());
 
-// ---- друзья
 function friendMsg(text, isErr) { const e = $("fr-msg"); if (e) { e.textContent = text || ""; e.style.color = isErr ? "" : "#9ad59a"; } else if (text) toast(text); }
 async function guardFr(fn) { friendMsg(""); try { await fn(); } catch (e) { console.error(e); friendMsg(errText(e), true); } }
 const stOf = v => (v === "online" || v === "lobby" || v === "playing") ? v : "offline";
@@ -699,7 +669,7 @@ function onReq(snap) {
   });
   reqLoaded = true; renderFriends();
 }
-const tag = uid => "#" + String(uid).slice(-4);   // короткая метка аккаунта, чтобы различать одинаковые ники
+const tag = uid => "#" + String(uid).slice(-4);
 function mkBtn(label, fn, cls) { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
 function renderFriends() {
   showEl("fr-login-note", !me); showEl("fr-body", !!me);
@@ -734,10 +704,10 @@ async function searchFriend() {
   if (!nick) return;
   const s = await get(query(ref(dbSocial, "users"), orderByChild("nick"), equalTo(nick))), res = [];
   s.forEach(c => { res.push([c.key, c.val()]); });
-  const hits = res.filter(([id]) => id !== me.uid);   // ники не уникальны: показываем ВСЕ аккаунты с этим ником
+  const hits = res.filter(([id]) => id !== me.uid);
   if (!hits.length) { friendMsg(t(res.length ? "fr.self" : "fr.notfound"), true); return; }
   if (!box) { await addFriend(hits[0][0]); return; }
-  hits.sort((a, b) => (((b[1] || {}).status !== "offline") ? 1 : 0) - (((a[1] || {}).status !== "offline") ? 1 : 0));   // кто в сети — выше
+  hits.sort((a, b) => (((b[1] || {}).status !== "offline") ? 1 : 0) - (((a[1] || {}).status !== "offline") ? 1 : 0));
   for (const [id, v] of hits) {
     const row = document.createElement("div"), sp = document.createElement("span"), st = document.createElement("span"), status = (v && v.status) || "offline";
     sp.className = "fr-n"; sp.textContent = (cleanProfNick(v && v.nick) || nick) + " " + tag(id);
@@ -748,14 +718,14 @@ async function searchFriend() {
 }
 async function addFriend(id) {
   if (!me) throw new Error("fr.login");
-  if (reqIn.has(id)) { await acceptRequest(id); return; }              // он уже звал нас — просто принимаем
+  if (reqIn.has(id)) { await acceptRequest(id); return; }
   try { const ex = await get(ref(dbSocial, `friendRequests/${id}/${me.uid}`)); if (ex.exists()) { friendMsg(t("fr.pending"), true); return; } } catch (e) {}
   await set(ref(dbSocial, `friendRequests/${id}/${me.uid}`), true);
   friendMsg(t("fr.sent"), false);
 }
 async function acceptRequest(from) {
   if (!me) throw new Error("fr.login");
-  await update(ref(dbSocial), {                                         // ровно один update() с тремя путями
+  await update(ref(dbSocial), {
     [`friends/${me.uid}/${from}`]: true, [`friends/${from}/${me.uid}`]: true, [`friendRequests/${me.uid}/${from}`]: null
   });
 }
@@ -769,7 +739,6 @@ on("fr-search", "keydown", e => { if (e.key === "Enter") guardFr(searchFriend); 
 on("btn-fr-close", "click", () => UI.back());
 on("btn-fr-login", "click", () => UI.open("prof"));
 
-// ---- приглашения
 async function inviteFriend(fid) {
   if (!me) throw new Error("fr.login");
   if (!joined || !NET.room) { friendMsg(t("fr.invite.nolobby"), true); return; }
@@ -814,7 +783,7 @@ function removeInvite(from) {
   if (me) remove(ref(dbSocial, `invites/${me.uid}/${from}`)).catch(() => {});
 }
 async function acceptInvite(from, code) {
-  removeInvite(from);                                                   // после принятия и отказа приглашение удаляем
+  removeInvite(from);
   try {
     if (joined) await NET.leave();
     const nk = ($("nick") || {}).value || (me && me.nick) || "";
@@ -822,7 +791,6 @@ async function acceptInvite(from, code) {
   } catch (e) { toast(e && e.message === "net.err.notfound" ? t("invite.expired") : errText(e)); }
 }
 
-// ================================================================ интерфейс лобби (DOM)
 function renderLobby() {
   if (!joined || !$("p-lobby")) return;
   const m = NET.meta || { max: 4, mode: "normal", host: "" };
@@ -842,7 +810,7 @@ function renderLobby() {
   if (sd) { sd.value = md.diff; sd.disabled = !NET.host; [...sd.options].forEach(o => { o.textContent = t("diff." + o.value); }); }
   if (ss) { ss.value = md.speed ? "1" : "0"; ss.disabled = !NET.host; [...ss.options].forEach(o => { o.textContent = t(o.value === "1" ? "diff.on" : "diff.off"); }); }
   showEl("btn-start", NET.host); showEl("lb-wait", !NET.host);
-  const sc = $("lb-cond"), mc = metaCond(m), cl = (window.WN && WN.conds) ? WN.conds() : [], cm = cl.find(c => c.id === mc);   // условия катки: список из WN.conds() (MODES с mp:true)
+  const sc = $("lb-cond"), mc = metaCond(m), cl = (window.WN && WN.conds) ? WN.conds() : [], cm = cl.find(c => c.id === mc);
   if (sc && cl.length) {
     if (sc.options.length !== cl.length) { sc.textContent = ""; cl.forEach(c => { const o = document.createElement("option"); o.value = c.id; sc.appendChild(o); }); }
     [...sc.options].forEach((o, i) => { o.textContent = t(cl[i].nameKey); });
@@ -851,7 +819,6 @@ function renderLobby() {
   setText("lb-vis", NET.host ? t(pubWanted ? "vis.open" : "vis.private") : "");
 }
 
-// ---- панели оверлея #ui: mp / lobby / prof / fr
 const PANELS = ["mp", "lobby", "prof", "fr"];
 let curPanel = null, prevPanel = null;
 function showPanel(name) {
@@ -862,7 +829,7 @@ function showPanel(name) {
 }
 window.UI = {
   open(name) {
-    if (name === "prof" || name === "fr") {                              // поверх меню/лобби/игры: игру не роняем
+    if (name === "prof" || name === "fr") {
       if (curPanel !== "prof" && curPanel !== "fr") prevPanel = curPanel;
       if (window.WN && WN.holdGame) WN.holdGame();
       showPanel(name); if (window.WN && WN.releaseKeys) WN.releaseKeys();
@@ -875,7 +842,7 @@ window.UI = {
     if (name === "lobby") { WN.scene("lobby"); renderLobby(); }
     else { WN.scene("menu"); setText("mp-err", ""); renderPublic(); }
   },
-  back() {                                                               // закрыть профиль/друзей и вернуться туда, откуда открыли
+  back() {
     if (curPanel !== "prof" && curPanel !== "fr") return;
     const p = prevPanel; prevPanel = null;
     if (p) showPanel(p); else this.close();
@@ -901,7 +868,7 @@ async function run(fn) {
   busy = false; document.querySelectorAll("#p-mp button").forEach(b => { b.disabled = false; });
   renderPublic();
 }
-on("btn-create", "click", () => {                       // «Создать лобби» → экран сложности (canvas) → создание с выбранной сложностью
+on("btn-create", "click", () => {
   if (busy) return;
   const nick = ($("nick") || {}).value, vis = ($("mp-vis") || {}).value || "private";
   if (!window.WN || !WN.pickDiff) { run(() => NET.create(nick, vis, "normal", false)); return; }
@@ -924,7 +891,7 @@ on("lb-max", "change", e => {
 function setLobbyDiff(diff, speed) { update(metaRef, { diff, speed, mode: legacyMode(diff, speed) }).catch(() => {}); }
 on("lb-diff", "change", e => { if (NET.host) setLobbyDiff(e.target.value, metaDiff(NET.meta).speed); });
 on("lb-speed", "change", e => { if (NET.host) setLobbyDiff(metaDiff(NET.meta).diff, e.target.value === "1"); });
-on("lb-cond", "change", e => { if (NET.host) update(metaRef, { cond: metaCond({ cond: e.target.value }) }).catch(() => {}); });   // хост выбирает условия — значение в мете лобби
+on("lb-cond", "change", e => { if (NET.host) update(metaRef, { cond: metaCond({ cond: e.target.value }) }).catch(() => {}); });
 on("btn-copy", "click", async () => {
   const txt = NET.room || "";
   try { await navigator.clipboard.writeText(txt); }
@@ -932,7 +899,6 @@ on("btn-copy", "click", async () => {
   const b = $("btn-copy"); if (b) { b.textContent = t("lobby.copied"); setTimeout(() => { b.textContent = t("lobby.copy"); }, 1500); }
 });
 
-// смена языка: перерисовать всё, что строится из JS
 addEventListener("langchange", () => {
   renderLobby(); renderProfile(); renderFriends(); renderPublic(); renderInvites(); renderChatUI();
 });
