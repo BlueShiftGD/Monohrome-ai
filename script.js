@@ -1225,7 +1225,7 @@ class Game{
     for(let g=0;g<4&&Z.nextX<p.x+22;g++){this.fin_row(Z.nextX);Z.nextX+=w.s0+(w.s1-w.s0)*(tm-w.a)/(w.b-w.a)+rnd(-1,1)}}
   update_final(dt){const Z=this.fin,p=this.player,L=this.level,tc=TOUCH?this.touch:null,k=c=>keys.has(c)?1:0,A=FIN.A,B=FIN.B;
     Z.t+=dt;if(Z.music&&ac.state==="running"){const a=ac.currentTime-Z.t0;Z.t+=(a-Z.t)*Math.min(1,dt*6)}
-    const tm=Z.t;if(tm>=FIN.END){this.win_end();return}
+    const tm=Z.t;if(tm>=FIN.END){if(this.mp)this.win_end();else this.bunker_begin();return}
     this.fade=Math.max(0,this.fade-dt/1.4);Z.shake=Math.max(0,Z.shake-dt*1.6);Z.stag=Math.max(0,Z.stag-dt);Z.push=Math.max(0,Z.push-dt);Z.beat=Math.max(0,Z.beat-dt*3);
     Z.R=FIN.R+(FIN.Rcut-FIN.R)*cl(tm-(A-1),0,1)*cl(1-(tm-(B+1))/2,0,1);
     const cut=tm>=A&&tm<A+3.6,run=tm>=A+FIN.runAt,ramp=run?cl((tm-A-FIN.runAt)/.5,0,1):0,mult=this.fin_mult(tm);
@@ -1344,7 +1344,7 @@ class Game{
     ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-36,180,8);ctx.fillStyle=p.exhausted?"#787878":"#dcdcdc";ctx.fillRect(30,H-36,180*p.stamina,8);
     ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-14,180,4);ctx.fillStyle="#bbb";ctx.fillRect(30,H-14,180*p.charge,4);
     const obj=[t(b.has?"bk.obj.insert":"bk.obj"+b.step)];if(b.has)obj.push(t("bk.obj.carry"));if(p.crouch)obj.push(t("bk.crouch"));
-    obj.forEach((s,i)=>{ctx.font=F(22);const w=ctx.measureText(s).width;box(rect(W-30-w-7,21+i*38,w+14,32),"#000","#c8c8c8",1);T(s,F(22),W-30-w,24+i*38,"#f0f0f0")});
+    obj.forEach((s,i)=>{ctx.font=F(22);const w=ctx.measureText(s).width;box(rect(W-30-w-7,66+i*38,w+14,32),"#000","#c8c8c8",1);T(s,F(22),W-30-w,69+i*38,"#f0f0f0")});
     if(this.hold>0){ctx.fillStyle="#1e1e1e";ctx.fillRect(W/2-100,H-160,200,8);ctx.fillStyle="#f0f0f0";ctx.fillRect(W/2-100,H-160,100*this.hold,8)}
     const it=this.interact;if(this.mode==="play"&&it)T(t(it.tip||"tip."+it.k),F(32,1),W/2,H-135,0,1);
     if(this.msg_t>0)T(this.msg,F(22),W/2,90,"#ebebeb",1,Math.min(1,this.msg_t));
