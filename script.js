@@ -354,6 +354,61 @@ function makeLiftLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(1
     items:[{k:"gun",x:20,y:20.75}],
     floors:[{grid:g,stands:[],lamps:[[20,20]],haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[[],[]]});
   return Lf}
+// ---------- акт 3: бункер, хаб ----------
+const BK={door:[[19,14],[20,14],[21,14]],panel:[23,14],sock:[10,17],lift:[[26,22],[26,23]],hides:[[14,15],[26,15],[16,26],[24,26]],
+  wings:[{id:"store",x:14,y:23,fx:15.02,fy:23.5},{id:"pipes",x:18,y:26,fx:18.5,fy:25.98},{id:"living",x:22,y:26,fx:22.5,fy:25.98},{id:"lab",x:26,y:17,fx:25.98,fy:17.5}],
+  dim:[[20.5,15.5],[15.5,18.5]],full:[[20.5,15.5],[15.5,18.5],[17.5,20.5],[20.5,23.5],[20.5,19.5],[12.5,17.5],[24.5,16.5]],bad:[23.5,21.5]};
+function makeBunkerLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(1)),Lf=Object.create(Level.prototype);
+  const room=(x0,y0,w,h)=>{for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++)g[y][x]=0},set=([x,y],v)=>{g[y][x]=v};
+  room(15,15,11,11);room(11,16,3,4);g[16][14]=0;for(const[x,y]of[[18,18],[22,18],[18,22],[22,22]])g[y][x]=1;
+  BK.door.forEach(c=>set(c,4));set(BK.panel,8);set(BK.sock,8);BK.lift.forEach(c=>set(c,5));BK.hides.forEach(c=>set(c,2));BK.wings.forEach(w=>set([w.x,w.y],3));
+  const cable=new Set();for(let x=15;x<=23;x++)cable.add(x+":15");for(const c of["15:16","14:16","13:16","12:16","11:16","11:17"])cable.add(c);
+  Object.assign(Lf,{D:D||DIFF.hard,CD:{},mp:false,size:S,gate_floor:0,wedge:new Set(),smokes:[],start:[24.5,23.5],start_angle:Math.PI,gate_c:[-99,-99],
+    stairs:{x:-60,y:-60},stairs_exit:[[-60,-60,0],[-60,-60,0]],lift:[-99,-99],pon:new Set(),easter:null,code:"0000",sc:0,cells:[],cable,jerk:0,far:10,
+    items:[{k:"psu",x:25.5,y:25.5}], // TODO склад: временно блок лежит в дальнем углу зала
+    floors:[{grid:g,stands:[],lamps:BK.dim,haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[[],[]]});
+  return Lf}
+// свой набор хуков: условия забега из this.CD в бункер не попадают
+const BUNK={
+  light(g){g.light=1;g.fstate="normal";const L=g.level,on=g.bk.power;L.far=on?15:10;
+    L.floors[0].lamps=on?(Math.sin(g.t*23)+Math.sin(g.t*7.3)>.4?BK.full:BK.full.concat([BK.bad])):BK.dim;return true},
+  onUpdate(g,dt){const p=g.player,L=g.level,b=g.bk;if(g.mode!=="play")return;
+    L.jerk=Math.max(0,L.jerk-dt);
+    if(p.torch){p.charge=Math.max(0,p.charge-dt/TORCH_SEC);if(p.charge<=0)p.torch=false}
+    const held=keys.has("KeyE")||(TOUCH&&Object.values(g.touch.bf).includes("e"));
+    if(g.interact&&g.interact.k==="bk.sock"&&b.has&&held){g.hold+=dt;if(g.hold>=2){g.hold=0;b.has=false;b.power=true;b.step=3;
+      L.pon.add("0:"+BK.sock.join(":"));L.pon.add("0:"+BK.panel.join(":"));blip("boom",.6,0);g.notify(t("bk.n.power"),3)}}else g.hold=0;
+    b.knock-=dt;if(b.knock<=0){b.knock=rnd(40,70);b.door=pick(BK.wings);b.n=3;b.gap=0}
+    if(b.n>0){b.gap-=dt;if(b.gap<=0){b.n--;b.gap=.42;g.snd3d("step",b.door.fx,b.door.fy,0,30,.6)}}},
+  bkLook(g){const p=g.player,L=g.level;
+    for(const o of L.items)if(hyp(o.x-p.x,o.y-p.y)<1.3&&Math.abs(angD(Math.atan2(o.y-p.y,o.x-p.x),p.angle))<.8)return{k:"bk.psu",o,tip:"bk.tip.psu"};
+    const[dist,v,,,mx,my]=g.cast(p.x,p.y,Math.cos(p.angle),Math.sin(p.angle));if(dist>=1.6)return null;
+    if(v===2)return{k:"hide",o:[mx,my]};
+    if(v===3){const w=BK.wings.find(w=>w.x===mx&&w.y===my);return w?{k:"bk.wing",o:w,tip:"bk.tip.door"}:null}
+    if(v===4)return{k:"bk.gate",tip:"bk.tip.door"};
+    if(v===5)return{k:"bk.lift",tip:"bk.tip.door"};
+    if(v===8)return mx===BK.sock[0]?{k:"bk.sock",tip:g.bk.power?"bk.tip.look":g.bk.has?"bk.tip.insert":"bk.tip.look"}:{k:"bk.panel",tip:"bk.tip.panel"};
+    return null},
+  bkUse(g,it){const b=g.bk,L=g.level,say=k=>g.notify(t(k),3);
+    if(it.k==="bk.psu"){L.items=L.items.filter(o=>o!==it.o);b.has=true;b.step=Math.max(b.step,2);g.interact=null;blip("pickup",.8,0);say("bk.n.psu")}
+    else if(it.k==="bk.wing")say("bk.n."+it.o.id);
+    else if(it.k==="bk.lift")say("bk.n.lift");
+    else if(it.k==="bk.gate")say("bk.n.gate");
+    else if(it.k==="bk.sock"){if(b.power)say("bk.n.sockon");else if(!b.has){b.step=Math.max(b.step,2);say("bk.n.sock")}}
+    else if(it.k==="bk.panel"){if(!b.power){b.step=Math.max(b.step,1);say("bk.n.dead")}
+      else{b.step=4;L.jerk=1.2;blip("lift",1,0);blip("door_close",1,0);vib([200,80,200]);say("bk.n.press")}}
+    else return false;
+    return true},
+  // свет по мировым координатам + подписи над проходами
+  shade(g,{buf,zb,hor,cx,cy,dx_,dy_,plx,ply,pz}){const p=g.player,L=g.level,on=g.bk.power,base=on?.5:.06,r2=on?30:20,pow=on?.65:.9,lamps=L.floors[0].lamps;
+    for(let c=0;c<RW;c++){const cm=2*c/RW-1,rx=dx_+plx*cm,ry=dy_+ply*cm;
+      for(let y=0,i=c;y<RH;y++,i+=RW){const q=y-hor,d=q?Math.min(zb[c],PROJ*(q>0?.5+pz:.5-pz)/Math.abs(q)):zb[c],x=cx+rx*d,z=cy+ry*d;let l=base;
+        for(const[a,b]of lamps){const k=1-((x-a)*(x-a)+(z-b)*(z-b))/r2;if(k>0)l+=k*pow}
+        if(p.torch)l=Math.max(l,1-d/9);buf[i]*=Math.min(1,l)*VIG[i]}}
+    const marks=BK.wings.map(w=>[w.fx,w.fy,"bk.s."+w.id]).concat([[20.5,15.02,"bk.s.out"],[14.98,16.5,"bk.s.el"],[25.98,23,"bk.s.lift"]]);
+    for(const[mx,my,k]of marks){const ex=mx-cx,ey=my-cy,d=ex*dx_+ey*dy_;if(d<.6||d>9||!L.los(p.x,p.y,mx,my,0))continue;
+      const sx=W/2*(1+(ey*dx_-ex*dy_)/(d*K)),sy=(hor+PROJ*(pz-.3)/d)*H/RH;g.labels.push([sx,Math.max(22,sy),t(k),d])}
+    return true}};
 const CRACKM=(()=>{const c=document.createElement("canvas");c.width=c.height=128;const g=c.getContext("2d",{willReadFrequently:true}),r=mulberry(12);g.lineCap="round";
   const out=new Uint8Array(16384);
   for(let st=4;st>=1;st--){g.clearRect(0,0,128,128);g.strokeStyle="#fff";
@@ -541,6 +596,7 @@ const SPR_LGUN=sprite(40,120,(g,w,h)=>{poly(g,[[.42,0],[.58,0],[.6,.62],[.4,.62]
 const SPR_LHAND=sprite(60,70,(g,w,h)=>{poly(g,[[.22,1],[.78,1],[.8,.55],[.2,.55]],w,h,"#7c7c7c");
   for(const[x,t]of[[.2,.12],[.38,0],[.56,.05],[.74,.2]])poly(g,[[x,.6],[x+.14,.6],[x+.1,t],[x+.04,t]],w,h,"#9a9a9a")});
 const DECAL={drop:[.3,.2,SPR_DROP],mark:[.34,.62,SPR_MARK],door:[1,1,SPR_DOOR],glass:[.55,.1,SPR_GLASS],trap:[.5,.14,SPR_TRAP],wire:[.9,.06,SPR_WIRE],chair:[.5,.78,SPR_CHAIR],table:[1.7,.6,SPR_TABLE],cot:[1.7,.32,SPR_COT],cotw:[3,.32,SPR_COT],bin:[.5,.62,SPR_BIN],crack:[.9,.06,SPR_CRACK],gun:[.3,.6,SPR_LGUN],hand:[.3,.45,SPR_LHAND]};
+DECAL.psu=[.5,.32,SPR_DROP];
 function pngSprite(file,sp,noEyes){const im=new Image();
   im.onload=()=>{try{const k=Math.min(1,256/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*k)),h=Math.max(1,Math.round(im.height*k)),d=imgPix(im,w,h),gy=new Uint8Array(w*h),al=new Uint8Array(w*h);
     for(let i=0;i<w*h;i++){gy[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];al[i]=d[i*4+3]}
@@ -558,7 +614,7 @@ class TouchUI{
   constructor(){this.sprint=false;this.reset()}
   reset(){this.js=null;this.look=null;this.last=0;this.dx=0;this.home=[190,540];this.base=this.home;this.knob=this.home;this.move=[0,0];this.bf={};this.acts=[]}
   get B(){const b={e:[[1160,540],74,"E"],f:[[1160,370],52,"F"],use:[[1000,450],46,t("touch.use")],next:[[1160,230],38,">"],say:[[1085,150],32,"!"],sprint:[[1000,600],54,t("touch.sprint")],pause:[[1220,150],34,"II"],mark:[[1000,320],38,t("touch.mark")]};if(this.nomark)delete b.mark;if(this.fin)for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];if(this.lift){for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];
-  Object.assign(b,{shoot:[[1170,560],72,this.gun?tfin("lift.b.shoot","ВЫСТРЕЛ"):tfin("lift.b.take","ПОДОБРАТЬ")],jump:[[1010,600],62,tfin("lift.b.jump","ПРЫЖОК")],panel:[[1170,390],60,tfin("lift.b.panel","ЩИТОК")],stop:[[1000,440],68,tfin("lift.b.stop","СТОП-КРАН")]})}const S=SET.btnS;for(const n in b)b[n]=[b[n][0],b[n][1]*S,b[n][2]];return b}
+  Object.assign(b,{shoot:[[1170,560],72,this.gun?tfin("lift.b.shoot","ВЫСТРЕЛ"):tfin("lift.b.take","ПОДОБРАТЬ")],jump:[[1010,600],62,tfin("lift.b.jump","ПРЫЖОК")],panel:[[1170,390],60,tfin("lift.b.panel","ЩИТОК")],stop:[[1000,440],68,tfin("lift.b.stop","СТОП-КРАН")]})}if(this.bunker){for(const n of["use","next","say","mark"])delete b[n];b.crouch=[[1000,450],52,t("bk.b.crouch")]}const S=SET.btnS;for(const n in b)b[n]=[b[n][0],b[n][1]*S,b[n][2]];return b}
   pop(){const d=this.dx;this.dx=0;return d}
   feed(kind,id,p){const[x,y]=p;
     if(kind==="down"){for(const[n,[c,r]]of Object.entries(this.B))if(hyp(x-c[0],y-c[1])<=r*1.25){this.bf[id]=n;n==="sprint"?(this.sprint=SET.sprintHold?true:!this.sprint):this.acts.push(n);return}
@@ -732,13 +788,13 @@ class Game{
     this.lift_on=false;this.lift_ready=false;this.lift_t=0;this.lift_c=0;this.lift_mine=false;this.hold=0;this.hum_t=0;this.wrong=0;this.ca=false;this.cb=false;
     this.dir_t=rnd(this.D.dir.gap[0],this.D.dir.gap[1]);this.raid=null;this.flash_t=0;this.strobe=0;this.sane=1;this.sane_c=0;this.lit=true;this.fear=false;this.ghost=null;this.ghost_t=rnd(8,14);this.step_t=rnd(6,12);this.say_t=0;this.sayI=0;
     this.pa_cd=0;this.pa_heard=new Set();this.paMsg="";this.paT=0;this.grab(true);this.stopLoops();this.hook("onStart")}
-  reset_player(keepTorch){const L=this.level,p=this.player,tor=p.torch;Object.assign(p,{x:L.start[0],y:L.start[1],angle:L.start_angle,stamina:1,exhausted:false,sprinting:false,moving:false,
+  reset_player(keepTorch){const L=this.level,p=this.player,tor=p.torch;p.crouch=false;p.cr=0;p.noise=0;Object.assign(p,{x:L.start[0],y:L.start[1],angle:L.start_angle,stamina:1,exhausted:false,sprinting:false,moving:false,
     hidden:false,hide_tile:null,hide_dir:0,hide_exit:[L.start[0],L.start[1]],look_off:0,cam:[L.start[0],L.start[1]],torch:!!keepTorch&&tor,bob_t:0,hide_cd:0,floor:0,z:0,vz:0,dash_t:0,dash_cd:0,adr:0,stim:0,shadow:0,trapped:0,charge:keepTorch&&p.charge!=null?p.charge:1,pills:0,det:0,mirror:0})}
   get live(){return this.mode==="play"||this.mode==="final"||this.mode==="lift"}
   get SL(){return this.CD.slots||SLOTS}
   grab(on){on?lock():unlockMouse()}
   notify(t,d){this.msg=t;this.msg_t=d||3}
-  hook(n,...a){if(this.fin||this.stage==="lift")return;const f=this.CD[n];return f?f.call(this.CD,this,...a):undefined}
+  hook(n,...a){if(this.fin||this.stage==="lift")return;const H=this.stage==="bunker"?BUNK:this.CD,f=H[n];return f?f.call(H,this,...a):undefined}
   stopLoops(){CH.lamp.stop();(this.monsters||[]).forEach(m=>{m.ch.a.stop();m.ch.b.stop()})}
   update_audio(){if(!Object.keys(SND).length)return;const p=this.player,L=this.level,calm=(L.in_safe(p.x,p.y,p.floor)?.45:1)*(p.stim>0?.55:1)*(this.fin?(this.fin.t>=FIN.E?.2:.38):1);
     for(const m of this.monsters){const dx=m.x-p.x,dy=m.y-p.y,d=Math.max(.01,hyp(dx,dy));let muff,lat;
@@ -771,7 +827,8 @@ class Game{
     if(name==="maze")showHud(this);else if(name!=="final")hideHud();console.info("[WN] stage:",name)}
   act_restart(){console.info("[WN] act restart stub:",this.stage);this.new_game()}
   respawn(){if(this.stage==="lift"&&this.lift_respawn){this.lift_respawn();return}
-    if(this.stage==="bunker"||this.stage==="forest"){this.act_restart();return}
+    if(this.stage==="bunker"){this.bk_respawn();return}
+    if(this.stage==="forest"){this.act_restart();return}
     if(this.fin||this.stage==="final"){this.fin_init();return}const L=this.level;this.reset_player(true);this.sane=Math.max(this.sane,.6);if(this.mp)this.imm=4;else this.monsters.forEach(m=>{const mf=pick([0,0,1]);m.reposition(L.far_cell(L.start,26,mf),mf)});
     this.mode="play";this.fade=1;void 0}
   cast(px,py,rdx,rdy){const g=this.level.floors[this.player.floor].grid;let mx=Math.floor(px),my=Math.floor(py);
@@ -779,7 +836,8 @@ class Game{
     if(rdx<0){stx=-1;sdx=(px-mx)*ddx}else{stx=1;sdx=(mx+1-px)*ddx}if(rdy<0){sty=-1;sdy=(py-my)*ddy}else{sty=1;sdy=(my+1-py)*ddy}
     for(;;){if(sdx<sdy){sdx+=ddx;mx+=stx;side=0}else{sdy+=ddy;my+=sty;side=1}if(mx<0||my<0||mx>=SZ||my>=SZ)return[99,1,0,side,mx,my];t=g[my][mx];if(t&&t!==6&&t!==7)break}
     let dist,wx;if(side===0){dist=sdx-ddx;wx=py+rdy*dist}else{dist=sdy-ddy;wx=px+rdx*dist}return[dist,t,wx-Math.floor(wx),side,mx,my]}
-  find_interact(){const p=this.player,L=this.level;if(p.hidden)return{k:"unhide"};if(p.trapped>0)return{k:"struggle"};let best=null;
+  find_interact(){const p=this.player,L=this.level;if(p.hidden)return{k:"unhide"};if(p.trapped>0)return{k:"struggle"};
+    {const r=this.hook("bkLook");if(r!==undefined)return r}let best=null;
     for(const[o,k]of[...L.floors[p.floor].stands.map(n=>[n,"stand"]),[L.stairs,"stairs"]]){const dx=o.x-p.x,dy=o.y-p.y,d=hyp(dx,dy);
       if(d<1.8){const ad=mod(Math.atan2(dy,dx)-p.angle+Math.PI,2*Math.PI)-Math.PI;if(Math.abs(ad)<.65&&(!best||d<best.d)&&L.los(p.x,p.y,o.x,o.y,p.floor))best={d,o,k}}}
     if(best)return{k:best.k,o:best.k==="stand"?best.o:null};
@@ -804,6 +862,7 @@ class Game{
     if(!e)e=p.hide_exit;
     p.hidden=false;p.x=e[0];p.y=e[1];p.cam=[e[0],e[1]];p.angle=hyp(e[0]-cx,e[1]-cy)>.01?Math.atan2(e[1]-cy,e[0]-cx):p.hide_dir;p.hide_cd=.4}
   do_interact(){const it=this.interact,p=this.player;if(!it)return;const k=it.k;
+    if(this.hook("bkUse",it))return;
     if(k==="unhide"){if(p.hide_cd<=0)this.leave_hide()}
     else if(k==="hide"&&p.hide_cd<=0){const[mx,my]=it.o,cx=mx+.5,cy=my+.5,vx=p.x-cx,vy=p.y-cy;let dx,dy;
       if(Math.abs(vx)>Math.abs(vy)){dx=vx>0?1:-1;dy=0}else{dx=0;dy=vy>0?1:-1}
@@ -872,6 +931,7 @@ class Game{
   update_player(dt){const p=this.player,tc=TOUCH?this.touch:null;
     let turn=mouseTurn(dt)*.0024*SET.sens+((keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0))*2*dt;mouseDX=0;if(tc)turn+=tc.pop()*.005*SET.sens;
     p.hide_cd=Math.max(0,p.hide_cd-dt);p.dash_cd=Math.max(0,p.dash_cd-dt);if(p.z>0||p.vz>0){p.vz-=7*dt;p.z+=p.vz*dt;if(p.z<=0){p.z=0;p.vz=0}}
+    const bk=this.stage==="bunker";if(bk&&p.hidden){this.bk_move(dt,false)}
     if(p.hidden){p.look_off=cl(p.look_off+turn,-.45,.45);p.angle=p.hide_dir+p.look_off;p.sprinting=p.moving=false;p.stamina=Math.min(1,p.stamina+.25*dt);return}
     p.angle+=turn;if(this.mode!=="play"){p.moving=p.sprinting=false;return}
     if(p.trapped>0){p.moving=p.sprinting=false;p.cam=[p.x,p.y];return}
@@ -879,12 +939,12 @@ class Game{
     let mv=(k("KeyW")||k("ArrowUp"))-(k("KeyS")||k("ArrowDown")),st=k("KeyD")-k("KeyA");if(tc){mv-=tc.move[1];st+=tc.move[0]}
     const vx=fx*mv+rx*st,vy=fy*mv+ry*st,n=hyp(vx,vy);p.moving=n>0;
     const want=((SET.sprintTog?sprintLatch:(k("ShiftLeft")||k("ShiftRight")))||(tc&&tc.sprint))&&p.moving;if(tc&&p.exhausted)tc.sprint=false;if(p.exhausted)sprintLatch=false;if(p.exhausted&&p.stamina>.3)p.exhausted=false;
-    p.sprinting=!!(want&&!p.exhausted&&p.stamina>0);
-    if(p.sprinting){if(!(p.adr>0))p.stamina-=.26*dt;if(p.stamina<=0){p.stamina=0;p.exhausted=true}}else p.stamina=Math.min(1,p.stamina+.16*dt);
+    p.sprinting=!!(want&&!p.exhausted&&p.stamina>0);if(bk)p.sprinting=this.bk_move(dt,!!want);
+    if(p.sprinting){if(!(p.adr>0))p.stamina-=.26*(p.crouch?1.5:1)*dt;if(p.stamina<=0){p.stamina=0;p.exhausted=true}}else p.stamina=Math.min(1,p.stamina+.16*dt);
     if(p.dash_t>0){p.dash_t-=dt;const ds=9*dt,dx=fx*ds,dy=fy*ds;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.moving=true}
-    else if(n>0){const sp=(p.sprinting?3.9:2.3)*(p.stim>0?1.2:1)*DBG.spd(this)*dt,dx=vx/n*sp,dy=vy/n*sp;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.bob_t+=dt*(p.sprinting?11:7)}
+    else if(n>0){const sp=(p.crouch?2.3*(p.sprinting?.8:.5):p.sprinting?3.9:2.3)*(p.stim>0?1.2:1)*DBG.spd(this)*dt,dx=vx/n*sp,dy=vy/n*sp;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.bob_t+=dt*(p.sprinting?11:7)*(p.crouch?.75:1)}
     p.cam=[p.x,p.y]}
-  update(dt){this.t+=dt;this.actT=(this.actT||0)+dt;if(this.mode!==this._tm){this.touch.reset();this._tm=this.mode}
+  update(dt){this.t+=dt;this.touch.bunker=this.stage==="bunker";this.actT=(this.actT||0)+dt;if(this.mode!==this._tm){this.touch.reset();this._tm=this.mode}
     if(this.msg_t>0)this.msg_t-=dt;for(const a of this.fly)a.t+=dt;this.fly=this.fly.filter(a=>a.t<.45);this.shake=Math.max(0,this.shake-dt);if(this.mode==="pause"&&!this.mp)return;
     if(this.imm>0)this.imm-=dt;const m=this.mode;
     if(["play","drawers","keypad","spec","note"].includes(m)||(this.mp&&m==="pause")){this.play_time+=dt;this.fade=Math.max(0,this.fade-dt/1.4);m==="spec"?this.update_spec(dt):this.update_player(dt);this.update_light(dt);this.update_extra(dt);DBG.update(this,dt);
@@ -898,6 +958,7 @@ class Game{
   pause(on){if(on){this.mode="pause";this.grab(false);if(ac&&!this.mp)ac.suspend()}else{this.mode=this.fin?"final":this.stage==="lift"?"lift":"play";this.grab(true);if(ac)ac.resume()}}
   act(a){if(a==="resume")this.pause(false);else if(a==="restart")this.new_game();else if(a==="menu")this.exit="menu"}
   key(e){const c=e.code,m=this.mode;if(c==="F11"){fs();return}
+    if(this.stage==="bunker"&&m==="play"){if(c==="KeyC"){const p=this.player;if(!p.hidden)p.crouch=!p.crouch;return}if(!["KeyE","KeyF","Escape"].includes(c))return}
     if(m==="play"||m==="final"){if(c==="Space")this.jump();else if(c==="ShiftLeft"||c==="ShiftRight")this.dash();if(c==="KeyE")this.do_interact();else if(c==="KeyF")this.toggle_torch();else if(c==="KeyG")this.use("cracker");else if(c==="KeyQ")this.use_sel();else if(c==="KeyZ")this.cycle();else if(c==="KeyM")this.mark();else if(/^Digit[1-5]$/.test(c))this.selSlot(+c.slice(-1)-1);else if(/^Numpad[1-4]$/.test(c))this.say(+c.slice(-1)-1);else if(c==="Escape")this.pause(true)}
     else if(m==="pause"){if(c==="Escape")this.pause(false);else if(c==="KeyQ")this.exit="menu"}
     else if(m==="drawers"){if(c==="Escape"||c==="KeyE")this.close();else if(/^(Digit|Numpad)1$|ArrowUp/.test(c))this.open(0);else if(/^(Digit|Numpad)2$|ArrowDown/.test(c))this.open(1)}
@@ -918,7 +979,7 @@ class Game{
   touchEv(kind,id,p){if(this.mode!=="play"&&this.mode!=="final"&&this.mode!=="lift")return;
     if(kind==="down"&&this.mode!=="lift")for(let i=0;i<this.SL;i++)if(this.slots[i]&&inR(this.slotRect(i),p)){if(this.slot===i)this.use_sel();else this.slot=i;return}
     this.touch.feed(kind,id,p);for(const a of this.touch.acts.splice(0)){
-    if(a==="e"){if(this.mode==="lift")this.lift_e();else this.do_interact()}else if(a==="shoot")this.lift_shoot();else if(a==="jump")this.lift_jump();else if(a==="stop")this.lift_stop();else if(a==="panel"&&!this.lift_facing())this.notify(tfin("lift.n.face","ПОВЕРНИСЬ К ЩИТКУ"),2);else if(a==="f")this.toggle_torch();else if(a==="use")this.use_sel();else if(a==="next")this.cycle();else if(a==="say")this.say(this.sayI=((this.sayI|0)+1)%4);else if(a==="mark")this.mark();else if(a==="pause")this.pause(true)}}
+    if(a==="e"){if(this.mode==="lift")this.lift_e();else this.do_interact()}else if(a==="shoot")this.lift_shoot();else if(a==="jump")this.lift_jump();else if(a==="stop")this.lift_stop();else if(a==="panel"&&!this.lift_facing())this.notify(tfin("lift.n.face","ПОВЕРНИСЬ К ЩИТКУ"),2);else if(a==="f")this.toggle_torch();else if(a==="use")this.use_sel();else if(a==="next")this.cycle();else if(a==="say")this.say(this.sayI=((this.sayI|0)+1)%4);else if(a==="mark")this.mark();else if(a==="pause")this.pause(true);else if(a==="crouch"&&!this.player.hidden)this.player.crouch=!this.player.crouch}}
   mark(){const p=this.player;if(!this.D.marks||this.mode!=="play"||p.hidden||p.trapped>0)return;
     const near=this.marks.findIndex(m=>m.f===p.floor&&hyp(m.x-p.x,m.y-p.y)<1.2);
     if(near>=0){this.marks.splice(near,1);blip("mark",.5,0);void 0;return}
@@ -1073,7 +1134,7 @@ class Game{
     else{this.strobe=this.D.dir.shortLen;void 0;if(this.mp)NET.event({type:"short"})}}
   start_raid(){const ts=this.targets(),cnt=[0,0];ts.forEach(t=>{if(t.floor>=0)cnt[t.floor]++});
     const f=cnt[0]===cnt[1]?pick([0,1]):cnt[1]>cnt[0]?1:0;this.raid={f,t:20,k:0};void 0;if(this.mp)NET.event({type:"raid",f})}
-  update_extra(dt){const p=this.player,L=this.level,f=p.floor,host=!this.mp||NET.host,alive=this.mode!=="spec";void 0;
+  update_extra(dt){if(this.stage==="bunker")return;const p=this.player,L=this.level,f=p.floor,host=!this.mp||NET.host,alive=this.mode!=="spec";void 0;
     if(alive){p.adr=Math.max(0,p.adr-dt);p.stim=Math.max(0,p.stim-dt);p.shadow=Math.max(0,p.shadow-dt);p.trapped=Math.max(0,p.trapped-dt)}
     if(alive){p.pills=Math.max(0,p.pills-dt);p.det=Math.max(0,p.det-dt);p.mirror=Math.max(0,p.mirror-dt);
       if(p.torch){p.charge=Math.max(0,p.charge-dt/(this.CD.torchSec||TORCH_SEC));if(p.charge<=0){p.torch=false;void 0}}
@@ -1270,7 +1331,25 @@ class Game{
       if(k==="under")this.lift_crack(true);
       else{void 0;this.kill(null,true)}}}
   lift_stop(){const S=this.lift;if(this.mode!=="lift"||!S||S.floor<LF.top||S.jam||S.end!=null||S.win==null)return;S.end=0;S.win=null}
-  lift_finish(){this.winTxt=tfin("lift.end","СЕКТОР −3. ПРОДОЛЖЕНИЕ СЛЕДУЕТ");this.win_end()}
+  lift_finish(){this.bunker_begin()}
+  bunker_begin(){if(this.mp)return;this.stopLoops();CH.final.stop();stopSiren();this.route="lift";this.fin=null;this.touch.fin=false;this.touch.lift=false;this.lift=null;
+    this.level=makeBunkerLevel(this.D);this.reset_player();this.monsters=[];this.drops=[];this.wires=[];this.marks=[];this.glows=[];this.fx=[];
+    this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;this.lift_ready=false;this.winTxt=null;this.strobe=0;this.flash_t=0;this.sane=1;this.light=1;this.fstate="normal";
+    this.bk={step:0,has:false,power:false,knock:rnd(40,70),n:0,gap:0,door:null};this.setStage("bunker");this.mode="play"}
+  bk_respawn(){this.reset_player(true);this.hold=0;this.interact=null;this.mode="play";this.fade=1}
+  bk_move(dt,shift){const p=this.player;p.cr=cl((p.cr||0)+(p.crouch&&!p.hidden?1:-1)*dt/.15,0,1);
+    const run=shift&&!this.bk.has&&!p.exhausted&&p.stamina>0&&p.moving&&!p.hidden;
+    p.noise=p.hidden||!p.moving?0:p.crouch?(run?.3:.08):run?1:.55;return run}
+  hud_bunker(){const p=this.player,b=this.bk;for(let i=0;i<this.maxl;i++)heart(40+i*42,38,30,i<this.lives?"#ebebeb":"#373737");
+    ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-36,180,8);ctx.fillStyle=p.exhausted?"#787878":"#dcdcdc";ctx.fillRect(30,H-36,180*p.stamina,8);
+    ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-14,180,4);ctx.fillStyle="#bbb";ctx.fillRect(30,H-14,180*p.charge,4);
+    const obj=[t(b.has?"bk.obj.insert":"bk.obj"+b.step)];if(b.has)obj.push(t("bk.obj.carry"));if(p.crouch)obj.push(t("bk.crouch"));
+    obj.forEach((s,i)=>{ctx.font=F(22);const w=ctx.measureText(s).width;box(rect(W-30-w-7,21+i*38,w+14,32),"#000","#c8c8c8",1);T(s,F(22),W-30-w,24+i*38,"#f0f0f0")});
+    if(this.hold>0){ctx.fillStyle="#1e1e1e";ctx.fillRect(W/2-100,H-160,200,8);ctx.fillStyle="#f0f0f0";ctx.fillRect(W/2-100,H-160,100*this.hold,8)}
+    const it=this.interact;if(this.mode==="play"&&it)T(t(it.tip||"tip."+it.k),F(32,1),W/2,H-135,0,1);
+    if(this.msg_t>0)T(this.msg,F(22),W/2,90,"#ebebeb",1,Math.min(1,this.msg_t));
+    if(p.hidden)T(t("hud.hide"),F(22),W/2,H-165,"#a0a0a0",1);
+    if(this.mode==="play"&&!TOUCH&&!locked)T(t("hud.click"),F(22),W/2,H-195,"#a0a0a0",1)}
   lift_respawn(){const S=this.lift;S.win=null;S.end=null;S.hold=0;S.jh=0;this.lift_clear();
     if(S.floor>=LF.top&&!S.jam)S.win=LF.win;this.mode="lift";this.fade=S.fall>0?1:.8;this.imm=2;void 0}
   hud_lift(){const S=this.lift,top=S.floor>=LF.top,bl=top&&Math.floor(this.t*4)%2===0,cx=W/2,pw=cl(S.power/LF.pmax,0,1),X=S.th,blink=Math.floor(this.t*8)%2===0,
@@ -1294,8 +1373,8 @@ class Game{
       else if(S.win!=null)T(tfin("lift.stop","СТОП-КРАН")+(TOUCH?"":" — E")+"  "+Math.max(0,S.win).toFixed(1),F(40,1),cx,H-150,bl?"#ff4a38":"#ffb0a5",1)}
     if(this.msg_t>0)T(this.msg,F(22),cx,H-80,"#ebebeb",1,Math.min(1,this.msg_t));
     if(!TOUCH&&this.mode==="lift"&&!locked)T(t("hud.click"),F(22),cx,H-195,"#a0a0a0",1)}
-  render_world(){const p=this.player,L=this.level,[cx0,cy0]=p.cam,zf=this.fin,sk=zf?zf.shake:0,LS=L.cabin?this.lift:null,mv=LS&&LS.power>0&&LS.floor<LF.top,jolt=LS?Math.max(LS.hit/LF.hit,LS.th&&LS.th.k==="under"?.22:0):0,cs=LS?(mv?.07:0)+jolt*.9:sk,cx=cx0+(cs?(Math.random()-.5)*.06*cs:0),cy=cy0+(cs?(Math.random()-.5)*.06*cs:0),ang=p.angle+this.wob(),bob=p.moving&&!p.hidden?Math.trunc(Math.sin(p.bob_t)*2):0,hor=(RH>>1)+bob+(LS?Math.round((mv?Math.sin(this.t*21)*.8:0)+Math.sin(this.t*47)*jolt*7)-Math.round(RH*.12):0),bg=BGS[p.torch||zf?1:0];
-    const R=zf?zf.R:p.torch?11:7,fd=p.floor?.8:1,dx_=Math.cos(ang),dy_=Math.sin(ang),plx=-dy_*K,ply=dx_*K;zb.fill(99);const pz=p.z||0,hg=L.hgt||1;this.labels=[];
+  render_world(){const p=this.player,L=this.level,[cx0,cy0]=p.cam,zf=this.fin,sk=zf?zf.shake:0,LS=L.cabin?this.lift:null,mv=LS&&LS.power>0&&LS.floor<LF.top,jolt=LS?Math.max(LS.hit/LF.hit,LS.th&&LS.th.k==="under"?.22:0):0,cs=LS?(mv?.07:0)+jolt*.9:L.jerk>0?L.jerk*.7:sk,cx=cx0+(cs?(Math.random()-.5)*.06*cs:0),cy=cy0+(cs?(Math.random()-.5)*.06*cs:0),ang=p.angle+this.wob(),bob=p.moving&&!p.hidden?Math.trunc(Math.sin(p.bob_t)*2):0,hor=(RH>>1)+bob+(LS?Math.round((mv?Math.sin(this.t*21)*.8:0)+Math.sin(this.t*47)*jolt*7)-Math.round(RH*.12):0),bg=BGS[p.torch||zf?1:0];
+    const R=zf?zf.R:L.far||(p.torch?11:7),fd=p.floor?.8:1,dx_=Math.cos(ang),dy_=Math.sin(ang),plx=-dy_*K,ply=dx_*K;zb.fill(99);const pz=(p.z||0)-.22*(p.cr||0),hg=L.hgt||1;this.labels=[];
     {const hb=(RH+8)>>1,kf=1+2*pz,kc=Math.max(.15,1-2*pz);
       for(let y=0;y<RH;y++){const dy=y-hor,bi=hb+(dy>0?Math.round(dy/kf):dy<0?Math.round(dy/kc):0),v=bg[cl(bi,0,RH+7)];ROWBG[y]=v;buf.fill(v,y*RW,(y+1)*RW)}}
     const lk=zf&&!SET.mono?this.fin_look():null,cc=!SET.mono&&(HASCOL||!!(lk&&lk.w));CCON=cc;if(cc){chR.fill(1);chG.fill(1);chB.fill(1)}
@@ -1459,7 +1538,7 @@ class Game{
     if(this.flash_t>0){ctx.fillStyle=`rgba(255,255,255,${Math.min(1,this.flash_t*3)})`;ctx.fillRect(0,0,W,H)}
     if(this.siren_on||this.lift_on||(this.fin&&m==="final"&&!this.fin.music)){ctx.fillStyle=`rgba(200,0,0,${.1+.12*Math.max(0,Math.sin(this.t*7))})`;ctx.fillRect(0,0,W,H)}
     if(this.fade>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,this.fade)})`;ctx.fillRect(0,0,W,H)}
-    m==="final"?this.hud_final():this.stage==="lift"?this.hud_lift():this.hud();this.hook("onDraw");DBG.draw(this);if(TOUCH&&(m==="play"||m==="final"||m==="lift"))this.touch.draw(!!this.interact||(m==="lift"&&this.lift.floor>=LF.top));
+    m==="final"?this.hud_final():this.stage==="lift"?this.hud_lift():this.stage==="bunker"?this.hud_bunker():this.hud();this.hook("onDraw");DBG.draw(this);if(TOUCH&&(m==="play"||m==="final"||m==="lift"))this.touch.draw(!!this.interact||(m==="lift"&&this.lift.floor>=LF.top));
     if(m==="drawers")this.draw_drawers();else if(m==="keypad")this.draw_keypad();else if(m==="note")this.drawNote();
     else if(m==="pause"){ctx.fillStyle="rgba(0,0,0,.78)";ctx.fillRect(0,0,W,H);T(t("pause.title"),F(120,1),W/2,H/2-70,0,1);
       if(!TOUCH)T(t("pause.hint"),F(32,1),W/2,H/2+50,"#bebebe",1);this.btns().forEach(([l,,r])=>this.btn(l,r))}this.drawFly()}
@@ -1772,12 +1851,12 @@ const DBG=(()=>{
     if(i===0){g.new_game();g.notify("DBG: акт 1 — лабиринт",1.5)}
     else if(i===1){g.fin=null;g.touch.fin=false;CH.final.stop();g.lift_begin();g.grab(true);g.notify("DBG: акт 2 — лифт",1.5)}
     else if(i===2){g.touch.lift=false;g.fin_begin();g.notify("DBG: финал — коридор",1.5)}
-    else g.notify("DBG: этот акт ещё не готов",2)}
+    else{g.bunker_begin();g.grab(true);g.notify("DBG: акт 3 — бункер",1.5)}}
   function actMenu(g){const d=g.dbg,items=["ЛАБИРИНТ","ЛИФТ","ФИНАЛ","БУНКЕР / ЛЕС"],x=W/2-230,y=H/2-160;
     ctx.fillStyle="rgba(0,0,0,.86)";ctx.fillRect(0,0,W,H);
     ctx.strokeStyle="#d2d2d2";ctx.lineWidth=2;ctx.strokeRect(x,y,460,320);
     T("ВЫБОР АКТА",F(26,1),W/2,y+34,"#f0f0f0",1);
-    items.forEach((s,i)=>{const on=i===d.selI,off=i===3;T((i+1)+"  "+s,F(24,1),W/2,y+86+i*48,on?"#ffd23c":off?"#55504d":"#c8c8c8",1)});
+    items.forEach((s,i)=>{const on=i===d.selI,off=false;T((i+1)+"  "+s,F(24,1),W/2,y+86+i*48,on?"#ffd23c":off?"#55504d":"#c8c8c8",1)});
     T("↑↓ — выбор · 1–4 — прыгнуть · Esc — закрыть",F(16),W/2,y+296,"#8a8a8a",1)}
 
   const HK={key:["КЛЮЧ","#ffd23c"],code:["КОД","#6cff7a"],codeA:["КОД 1/2","#6cff7a"],codeB:["КОД 2/2","#6cff7a"],gear:["ШЕСТЕРНЯ","#46a0ff"],fuel:["ТОПЛИВО","#ff9a3c"],
