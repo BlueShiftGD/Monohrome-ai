@@ -403,38 +403,22 @@ function makePipesLevel(D){const S=SZ,O=12,g=Array.from({length:S},()=>Array(S).
 const PIPES={
   held(g){return keys.has("KeyE")||(TOUCH&&Object.values(g.touch.bf).includes("e"))},
   far(g,min){const p=g.player,L=g.level,c=L.cells.filter(c=>hyp(c[0]+.5-p.x,c[1]+.5-p.y)>=min);return pick(c.length?c:L.cells)},
-  spawn(g){const c=this.far(g,9);g.bk.mon={x:c[0]+.5,y:c[1]+.5,path:[],goal:null,state:"roam",wait:0,step:0,anim:0,repath:0};g.bk.grace=6},
-  hear(g,x,y){const m=g.bk.mon,fresh=m.state!=="hunt";m.state="hunt";m.goal=[Math.floor(x),Math.floor(y)];m.path=[];m.repath=0;m.wait=0;
-    if(fresh&&SET.monSnd)g.snd3d("open",m.x,m.y,0,30,1)},
-  update(g,dt){const p=g.player,L=g.level,b=g.bk,m=b.mon,it=g.interact,held=this.held(g);
-    b.grace=Math.max(0,b.grace-dt);
+  update(g,dt){const p=g.player,L=g.level,b=g.bk,it=g.interact,held=this.held(g);if(!b.mon)return;
+    MIC.update(dt);
     let working=false;
     if(it&&held&&it.k==="bk.valve"&&b.valves[it.i]<PIPE.need){working=true;b.valves[it.i]=Math.min(PIPE.need,b.valves[it.i]+dt);g.hold=2*b.valves[it.i]/PIPE.need;
       if(b.valves[it.i]>=PIPE.need){blip("boom",.5,0);g.notify(t("bk.n.valve"),2.5);L.pon.add("v"+it.i);g.hold=0}}
     else if(it&&held&&it.k==="bk.pump"&&!b.pressure&&b.valves.every(v=>v>=PIPE.need)){working=true;b.pumpT+=dt;g.hold=b.pumpT/2;
-      if(b.pumpT>=4){b.pressure=true;g.hold=0;L.jerk=1.5;blip("boom",.9,0);blip("lift",1,0);vib([200,80,200,80,400]);g.notify(t("bk.n.pressure"),4);this.spawn(g);b.grace=2.5;b.ping=2.5}}
+      if(b.pumpT>=4){b.pressure=true;g.hold=0;L.jerk=1.5;blip("boom",.9,0);blip("lift",1,0);vib([200,80,200,80,400]);g.notify(t("bk.n.pressure"),4);MOB.spawn(g);b.grace=2.5;b.ping=2.5}}
     else g.hold=0;
     if(working){const was=b.work;b.work+=dt;b.creak-=dt;if(b.creak<=0){b.creak=.45;blip("drawer",.45,0)}
-      if(Math.floor(b.work/PIPE.burst)>Math.floor(was/PIPE.burst))this.hear(g,p.x,p.y)}
+      if(Math.floor(b.work/PIPE.burst)>Math.floor(was/PIPE.burst))MOB.hear(g,p.x,p.y)}
     else b.work=Math.max(0,Math.min(b.work,PIPE.burst*.99)-dt*1.3);
     for(const j of L.jets){const q=(g.t+j.o)%6,on=q<3,d=hyp(p.x-j.p[0],p.y-j.p[1]);j.it.on=on;j.it.k="steam"+(Math.floor(g.t*9)&1);
       if(on&&!j.was&&SET.monSnd)g.snd3d("open",j.p[0],j.p[1],0,7,.35);j.was=on;
-      if(on&&d<.6&&!p.crouch&&!p.hidden){if(!j.hit){j.hit=true;blip("boom",.35,0);g.shake=.3;this.hear(g,p.x,p.y)}}else j.hit=false}
-    const dist=hyp(m.x-p.x,m.y-p.y);
-    if(!p.hidden&&p.moving){const r=p.noise>.8?11:p.noise>.4?5:p.noise>.2?3:1.1;if(dist<r)this.hear(g,p.x,p.y)}
-    if(b.pressure){b.ping-=dt;if(b.ping<=0&&!p.hidden){b.ping=3.2;this.hear(g,p.x,p.y)}}
-    const sp=b.pressure?PIPE.rage:m.state==="hunt"?PIPE.hunt:PIPE.roam;
-    if(m.wait>0){m.wait-=dt;if(m.wait<=0){m.state="roam";m.goal=null}}
-    else{
-      if(!m.goal){const close=L.cells.filter(c=>hyp(c[0]+.5-p.x,c[1]+.5-p.y)<4.5),c=Math.random()<.3&&close.length?pick(close):pick(L.cells);m.goal=c;m.path=[];m.repath=0}
-      m.repath-=dt;if(!m.path.length&&m.repath<=0){m.path=L.path_to([Math.floor(m.x),Math.floor(m.y)],m.goal,0);m.repath=.4}
-      if(m.path.length){const[cx,cy]=m.path[0],dx=cx+.5-m.x,dy=cy+.5-m.y,d=hyp(dx,dy),st=sp*dt;if(d<=st){m.x=cx+.5;m.y=cy+.5;m.path.shift()}else{m.x+=dx/d*st;m.y+=dy/d*st}
-        m.step-=st;if(m.step<=0){m.step=.8;m.anim^=1;if(SET.monSnd)g.snd3d("step",m.x,m.y,0,15,m.state==="hunt"?1:.6)}}
-      else if(Math.floor(m.x)===m.goal[0]&&Math.floor(m.y)===m.goal[1]){if(m.state==="hunt"){m.state="search";m.wait=b.pressure?.4:2.5}else m.goal=null}
-      else m.goal=null}
-    if(!p.hidden&&!b.grace&&dist<(p.crouch&&!p.moving?.42:.68)){g.kill({type:1});if(g.mode!=="play")return;}
-    b.near=dist;
-    L.items=[{k:"thing"+m.anim,x:m.x,y:m.y}].concat(L.jets.filter(j=>j.it.on).map(j=>j.it))},
+      if(on&&d<.6&&!p.crouch&&!p.hidden){if(!j.hit){j.hit=true;blip("boom",.35,0);g.shake=.3;MOB.hear(g,p.x,p.y)}}else j.hit=false}
+    MOB.update(g,dt);if(g.mode!=="play")return;
+    L.items=L.items.concat(L.jets.filter(j=>j.it.on).map(j=>j.it))},
   look(g){const p=g.player,L=g.level,b=g.bk,[dist,v,,,mx,my]=g.cast(p.x,p.y,Math.cos(p.angle),Math.sin(p.angle));if(dist>=1.6)return null;
     if(v===2)return{k:"hide",o:[mx,my]};
     if(v===3)return{k:"bk.back",tip:"bk.tip.back"};
@@ -491,7 +475,7 @@ function m4Play(name,vol,pan,rate){if(!ac||vol<=.01)return 0;let b=typeof name==
     for(let i=0;i<n;i++){const t=i/ac.sampleRate,env=Math.sin(Math.PI*i/n);q+=((Math.random()*2-1)-q)*.08;a[i]=name==="m4_click"?((t*14)%1<.05?(Math.random()*2-1):0):env*(q*2+((t*(name==="m4_growl"?55:80))%1-.5)*.6)}}
   const src=ac.createBufferSource(),g=ac.createGain(),P=ac.createStereoPanner?ac.createStereoPanner():null;src.buffer=b;src.playbackRate.value=rate||1;g.gain.value=Math.min(1.4,vol);
   src.connect(g);if(P){P.pan.value=cl(pan||0,-1,1);g.connect(P);P.connect(sfxB)}else g.connect(sfxB);src.start();
-  MIC.mute=Math.max(MIC.mute,ac.currentTime+Math.min(1.8,b.duration/(rate||1))*(vol>.12?1:.3)+.2);return b.duration}
+  if(voice||name==="m4_growl")MIC.mute=Math.max(MIC.mute,ac.currentTime+Math.min(1.8,b.duration/(rate||1))*(vol>.12?1:.3)+.2);return b.duration}
 
 // микрофон: только громкость и короткие обрывки в памяти вкладки, никуда не отправляется
 const MIC={on:false,stream:null,an:null,src:null,data:null,floor:.01,level:0,power:0,over:0,mute:0,rec:null,recT:0,quiet:0,clips:[],cal:0,sum:0,n:0,gen:0,
@@ -521,20 +505,19 @@ function micAsk(g){g.mode="mic";g.grab(false);
   const bc="display:block;width:100%;margin:10px 0 0;padding:13px;font:bold 16px monospace;border:2px solid #a52a20;background:#1a0b09;color:#fff;cursor:pointer";
   const yes=el("button",t("bk.mic.yes"),bc),no=el("button",t("bk.mic.no"),bc+";border-color:#555;background:#111;color:#bbb");
   d.appendChild(box_);document.body.appendChild(d);g.micbox=d;
-  const done=()=>{if(g.micbox!==d)return;d.remove();g.micbox=null;if(g.mode!=="mic")return;g.mode="play";keys.clear();STORE.spawn(g);g.grab(true)};
+  const done=()=>{if(g.micbox!==d)return;d.remove();g.micbox=null;if(g.mode!=="mic")return;g.mode="play";keys.clear();MOB.spawn(g);g.grab(true);if(!g.bk.noted){g.bk.noted=true;g.readNote("bk.note.pipes")}};
   yes.onclick=async()=>{yes.disabled=no.disabled=true;yes.textContent=t("bk.mic.wait");const ok=await MIC.start();if(g.micbox!==d){MIC.stop();return}
-    if(!ok){yes.textContent=t("bk.mic.fail");setTimeout(done,1800);return}yes.textContent=t("bk.mic.quiet");setTimeout(done,3300)};
+    if(!ok){yes.textContent=t("bk.mic.fail");setTimeout(done,1800);return}yes.textContent=t("bk.mic.quiet");const cal=setInterval(()=>{if(g.micbox!==d||!MIC.on||MIC.cal<=0){clearInterval(cal);done();return}MIC.update(.1)},100)};
   no.onclick=done}
 
-const STORE={
+const MOB={
   spawn(g){const c=PIPES.far(g,8);g.bk.mon={x:c[0]+.5,y:c[1]+.5,path:[],goal:null,state:"roam",wait:0,step:0,anim:0,repath:0,click:2,breath:1};g.bk.grace=5;g.bk.lure=rnd(8,13);g.bk.echo=rnd(20,35);g.bk.heard=0;g.bk.growl=0},
   snd(g,name,x,y,range,gain,rate){const p=g.player,dx=x-p.x,dy=y-p.y,d=Math.max(.01,hyp(dx,dy)),v=Math.pow(Math.max(0,1-d/range),1.3)*gain*(g.level.walls_between(p.x,p.y,x,y,0)?.6:1);
     return m4Play(name,v,(-dx*Math.sin(p.angle)+dy*Math.cos(p.angle))/d,rate)},
   hear(g,x,y){const m=g.bk.mon,fresh=m.state!=="hunt";m.state="hunt";m.goal=[Math.floor(x),Math.floor(y)];m.path=[];m.repath=0;m.wait=0;if(fresh&&g.bk.heard<=0){g.bk.heard=5;g.bk.growl=1.1}},
-  update(g,dt){const p=g.player,L=g.level,b=g.bk,m=b.mon,held=PIPES.held(g);if(!m)return;
-    MIC.update(dt);if(b.growl>0){b.growl-=dt;if(b.growl<=0)this.snd(g,"m4_growl",m.x,m.y,24,1.2)}b.grace=Math.max(0,b.grace-dt);b.heard=Math.max(0,b.heard-dt);
-    if(g.interact&&g.interact.k==="bk.case"&&held&&!b.card){g.hold+=dt*2/3.5;b.creak-=dt;if(b.creak<=0){b.creak=.6;blip("drawer",.5,0);this.hear(g,p.x,p.y)}
-      if(g.hold>=2){g.hold=0;b.card=true;blip("pickup",1,0);g.notify(t("bk.n.card"),4);this.hear(g,p.x,p.y)}}else g.hold=0;
+  update(g,dt){const p=g.player,L=g.level,b=g.bk,m=b.mon,rage=b.pressure;
+    if(b.growl>0){b.growl-=dt;if(b.growl<=0)this.snd(g,"m4_growl",m.x,m.y,24,1.2)}b.grace=Math.max(0,b.grace-dt);b.heard=Math.max(0,b.heard-dt);
+    if(rage){b.ping-=dt;if(b.ping<=0&&!p.hidden){b.ping=3.2;this.hear(g,p.x,p.y)}}
     const dist=hyp(m.x-p.x,m.y-p.y);
     if(MIC.power>0){const r=4+MIC.power*14;if(dist<r)this.hear(g,p.x,p.y)}
     if(!p.hidden&&p.moving){const r=p.noise>.8?10:p.noise>.4?4:p.noise>.2?2.5:1;if(dist<r)this.hear(g,p.x,p.y)}
@@ -542,12 +525,12 @@ const STORE={
       this.snd(g,v,own?m.x:far[0]+.5,own?m.y:far[1]+.5,26,1.1,rnd(.9,1))}}
     b.echo-=dt;if(b.echo<=0){if(MIC.clips.length){b.echo=rnd(30,60);const c=MIC.clips.splice(ri(0,MIC.clips.length-1),1)[0],w=PIPES.far(g,3);this.snd(g,c,w[0]+.5,w[1]+.5,26,1.6,rnd(.86,.94))}else b.echo=6}
     if(m.wait>0){m.wait-=dt;if(m.wait<=0){m.state="roam";m.goal=null}}
-    else{const sp=m.state==="hunt"?(b.card?2.7:2.4):(b.card?1.3:1);
-      if(!m.goal){const close=L.cells.filter(c=>hyp(c[0]+.5-p.x,c[1]+.5-p.y)<4.5);m.goal=Math.random()<(b.card?.45:.25)&&close.length?pick(close):pick(L.cells);m.path=[];m.repath=0}
+    else{const sp=rage?PIPE.rage:m.state==="hunt"?PIPE.hunt:PIPE.roam;
+      if(!m.goal){const close=L.cells.filter(c=>hyp(c[0]+.5-p.x,c[1]+.5-p.y)<4.5);m.goal=Math.random()<.3&&close.length?pick(close):pick(L.cells);m.path=[];m.repath=0}
       m.repath-=dt;if(!m.path.length&&m.repath<=0){m.path=L.path_to([Math.floor(m.x),Math.floor(m.y)],m.goal,0);m.repath=.4}
       if(m.path.length){const[cx,cy]=m.path[0],dx=cx+.5-m.x,dy=cy+.5-m.y,d=hyp(dx,dy),st=sp*dt;if(d<=st){m.x=cx+.5;m.y=cy+.5;m.path.shift()}else{m.x+=dx/d*st;m.y+=dy/d*st}
         m.step-=st;if(m.step<=0){m.step=.65;m.anim=(m.anim+1)%4;if(!(m.anim&1))this.snd(g,"m4_step",m.x,m.y,13,m.state==="hunt"?1:.6)}}
-      else if(Math.floor(m.x)===m.goal[0]&&Math.floor(m.y)===m.goal[1]){if(m.state==="hunt"){m.state="search";m.wait=3}else m.goal=null}
+      else if(Math.floor(m.x)===m.goal[0]&&Math.floor(m.y)===m.goal[1]){if(m.state==="hunt"){m.state="search";m.wait=rage?.4:2.5}else m.goal=null}
       else m.goal=null}
     m.click-=dt;if(m.click<=0){m.click=rnd(4,8);if(m.state!=="hunt")this.snd(g,"m4_click",m.x,m.y,14,.9)}
     m.breath-=dt;if(m.breath<=0&&dist<4){m.breath=rnd(5,7);this.snd(g,"m4_breath",m.x,m.y,6,1)}
@@ -557,8 +540,9 @@ const STORE={
 
 const ROOM={
   update(g,dt){const p=g.player,L=g.level,b=g.bk;
-    if(L.kind==="store"){STORE.update(g,dt);return}
-    g.hold=0;b.amb-=dt;if(b.amb<=0){b.amb=rnd(9,18);const c=PIPES.far(g,4);g.snd3d(pick(["step","drawer","door_close","open"]),c[0]+.5,c[1]+.5,0,20,.8)}},
+    if(g.interact&&g.interact.k==="bk.case"&&PIPES.held(g)&&!b.card){g.hold+=dt*2/3.5;b.creak-=dt;if(b.creak<=0){b.creak=.6;blip("drawer",.5,0)}
+      if(g.hold>=2){g.hold=0;b.card=true;blip("pickup",1,0);g.notify(t("bk.n.card"),4)}}else g.hold=0;
+    b.amb-=dt;if(b.amb<=0){b.amb=rnd(9,18);const c=PIPES.far(g,4);g.snd3d(pick(["step","drawer","door_close","open"]),c[0]+.5,c[1]+.5,0,20,.8)}},
   look(g){const p=g.player,L=g.level,b=g.bk;for(const o of L.floors[0].stands)if(hyp(o.x-p.x,o.y-p.y)<1.1&&Math.abs(mod(Math.atan2(o.y-p.y,o.x-p.x)-p.angle+Math.PI,2*Math.PI)-Math.PI)<.8&&L.los(p.x,p.y,o.x,o.y,0))return{k:"stand",o};
     const[dist,v,,,mx,my]=g.cast(p.x,p.y,Math.cos(p.angle),Math.sin(p.angle));if(dist>=1.6)return null;
     if(v===2)return{k:"hide",o:[mx,my]};
@@ -768,15 +752,8 @@ function bkArt(){if(BKART)return BKART;
     disc(g,"#181715",128,94,56);disc(g,"#ddd8c6",128,94,48);for(let k=0;k<=8;k++){const a=Math.PI*.75+k*Math.PI*1.5/8;line(g,k<3?"#a01d12":"#222",4,[[128+Math.cos(a)*34,94+Math.sin(a)*34],[128+Math.cos(a)*43,94+Math.sin(a)*43]])}
     const a=Math.PI*(on?2.05:.75);line(g,"#c01f10",6,[[128,94],[128+Math.cos(a)*38,94+Math.sin(a)*38]]);disc(g,"#111",128,94,7);txt(g,"bar",128,118,13,"#222");disc(e,"rgba(255,255,255,.8)",128,94,46);
     for(let k=0;k<3;k++)lamp(g,e,80+k*48,172,11,VC[k],k<n);rect_(g,"#0c0c0b",104,196,48,34);line(g,"#c9c7bd",9,[[128,222],[128,on?232:198]]);disc(g,"#b8281a",128,on?228:196,14);hazard(g,24,238,208,14)});
-  const thing=f=>ICON(96,128,g=>{const sk="#b9ada0",dk="#6e625a";
-    line(g,dk,9,[[34,76],[14,98],[f?8:18,126]]);line(g,dk,9,[[62,76],[84,96],[f?90:76,126]]);
-    line(g,sk,7,[[34,50],[10,62],[f?16:6,104]]);line(g,sk,7,[[62,50],[86,64],[f?80:92,108]]);
-    for(const[x,y]of[[f?16:6,104],[f?80:92,108]])for(let i=-1;i<2;i++)line(g,"#e8e0d2",2,[[x,y],[x+i*6,y+13]]);
-    g.fillStyle=sk;g.beginPath();g.ellipse(48,64,17,28,f?.08:-.08,0,7);g.fill();for(let i=0;i<5;i++)line(g,dk,2,[[36,50+i*8],[48,54+i*8],[60,50+i*8]]);
-    const hx=f?44:52;disc(g,sk,hx,28,19);for(const d of[-1,1]){g.fillStyle=sk;g.beginPath();g.moveTo(hx+d*15,24);g.lineTo(hx+d*34,4);g.lineTo(hx+d*19,36);g.fill();line(g,dk,2,[[hx+d*19,28],[hx+d*28,13]])}
-    line(g,dk,3,[[hx-12,22],[hx-4,24]]);line(g,dk,3,[[hx+4,24],[hx+12,22]]);g.fillStyle="#1a0c0a";g.beginPath();g.ellipse(hx,38,10,f?9:6,0,0,7);g.fill();for(let i=-7;i<=7;i+=4)line(g,"#efe8da",2,[[hx+i,31],[hx+i,35]])});
   const steam=f=>ICON(96,160,g=>{plate(g,30,150,36,10,"#3a3833");const r=mulberry(f+7);for(let i=0;i<46;i++){const y=r()*140,w=8+(140-y)*.2;disc(g,`rgba(228,232,232,${.1+r()*.2})`,48+(r()-.5)*(140-y)*.45,148-(140-y),w*(.5+r()*.7))}});
-  DECAL.thing0=[.78,.92,thing(0)];DECAL.thing1=[.78,.92,thing(1)];DECAL.steam0=[.7,1,steam(0)];DECAL.steam1=[.7,1,steam(1)];
+  DECAL.steam0=[.7,1,steam(0)];DECAL.steam1=[.7,1,steam(1)];
   const lwall=v=>make(256,256,(g)=>{rect_(g,"#6d6a5e",0,0,256,256);for(let x=0;x<256;x+=32){rect_(g,"rgba(0,0,0,.14)",x,0,14,170)}rect_(g,"#4b4334",0,170,256,86);rect_(g,"#8a7c5c",0,166,256,7);
     if(v){for(const y of[70,160]){plate(g,20,y,216,26,"#77705f");plate(g,26,y-12,58,18,"#cfc9b6");plate(g,84,y-6,146,16,"#56616a")}for(const x of[14,232])plate(g,x,34,12,212,"#3d3a33");for(let y=80;y<240;y+=26)plate(g,208,y,30,5,"#3d3a33")}
     else{plate(g,42,56,70,86,"#2c2a26");rect_(g,"#b9b19a",50,64,54,70);disc(g,"#6b6354",77,90,13);rect_(g,"#6b6354",62,104,30,30);line(g,"#7a241a",5,[[60,74],[96,124]]);line(g,"#7a241a",5,[[96,74],[60,124]]);for(let i=0;i<4;i++)line(g,"rgba(40,20,12,.8)",4,[[160+i*15,60],[140+i*15,150]])}
@@ -1396,8 +1373,8 @@ class Game{
     if(this.speedrun)this.tick_timer();if(this.mp)this.mp_update(dt)}
   tick_timer(){const e=document.getElementById("wn-timer");if(e){const t=this.play_time;e.textContent=String(Math.floor(t/60)).padStart(2,"0")+":"+(t%60).toFixed(1).padStart(4,"0")}}
   pause(on){if(on){this.mode="pause";this.grab(false);if(ac&&!this.mp)ac.suspend()}else{this.mode=this.fin?"final":this.stage==="lift"?"lift":"play";this.grab(true);if(ac)ac.resume()}}
-  mic_guard(){const inStore=this.stage==="bunker"&&this.level&&this.level.kind==="store"&&!this.exit&&this.mode!=="over"&&this.mode!=="win";
-    if(!inStore){if(MIC.on)MIC.stop();if(this.micbox){this.micbox.remove();this.micbox=null}}}
+  mic_guard(){const inPipes=this.stage==="bunker"&&this.level&&this.level.pipes&&!this.exit&&this.mode!=="over"&&this.mode!=="win";
+    if(!inPipes){if(MIC.on)MIC.stop();if(this.micbox){this.micbox.remove();this.micbox=null}}}
   act(a){if(a==="resume")this.pause(false);else if(a==="restart")this.new_game();else if(a==="menu")this.exit="menu"}
   key(e){const c=e.code,m=this.mode;if(c==="F11"){fs();return}
     if(this.stage==="bunker"&&m==="play"){if(c==="KeyC"){const p=this.player;if(!p.hidden)p.crouch=!p.crouch;return}if(!["KeyE","KeyF","Escape"].includes(c))return}
@@ -1779,16 +1756,15 @@ class Game{
     this.ghost=null;this.raid=null;this.siren_on=false;this.lift_on=false;this.lift_ready=false;this.winTxt=null;this.strobe=0;this.flash_t=0;this.sane=1;this.light=1;this.fstate="normal";
     this.bk={step:0,has:false,power:false,knock:rnd(40,70),n:0,gap:0,door:null,wheel:false,pressure:false,open:0,creak:0,valves:[0,0,0],pumpT:0,work:0,near:99,skey:false,card:false,rooms:{},amb:6,mon:null};this.setStage("bunker");this.mode="play"}
   bk_enter_pipes(){const b=this.bk,p=this.player;b.hub=this.level;if(!b.pipes)b.pipes=makePipesLevel(this.D);this.level=b.pipes;this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;
-    this.level.items=[];PIPES.spawn(this);if(!b.noted){b.noted=true;this.readNote("bk.note.pipes")}}
+    this.level.items=[];b.mon=null;micAsk(this)}
   bk_enter_room(id){const b=this.bk;b.hub=this.level;if(!b.rooms[id]){b.rooms[id]=makeRoom(id,this.D);
       if(id==="living"){const st=b.rooms[id].floors[0].stands.filter(o=>o.y<b.rooms[id].start[1]-3),o=pick(st);o.drawers[ri(0,1)]=["key",""]}}
-    this.level=b.rooms[id];this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;this.level.items=[];blip("door_open",1,0);
-    if(id==="store"){b.mon=null;micAsk(this)}}
-  bk_leave_room(){const b=this.bk,id=this.level.kind;MIC.stop();this.level=b.hub;this.reset_player(true);
+    this.level=b.rooms[id];this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;this.level.items=[];blip("door_open",1,0);}
+  bk_leave_room(){const b=this.bk,id=this.level.kind;this.level=b.hub;this.reset_player(true);
     Object.assign(this.player,id==="store"?{x:15.6,y:23.5,angle:0}:{x:22.5,y:24.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;blip("door_close",1,0)}
-  bk_leave_pipes(){const b=this.bk,p=this.player;this.level=b.hub;this.reset_player(true);Object.assign(p,{x:18.5,y:24.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;
+  bk_leave_pipes(){const b=this.bk,p=this.player;MIC.stop();this.level=b.hub;this.reset_player(true);Object.assign(p,{x:18.5,y:24.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;
     if(b.pressure){b.step=5;blip("door_close",1,0);this.level.jerk=.6}}
-  bk_respawn(){this.reset_player(true);this.hold=0;this.interact=null;this.mode="play";this.fade=1;if(this.level.pipes){this.bk.work=0;PIPES.spawn(this)}if(this.level.kind==="store")STORE.spawn(this)}
+  bk_respawn(){this.reset_player(true);this.hold=0;this.interact=null;this.mode="play";this.fade=1;if(this.level.pipes){this.bk.work=0;MOB.spawn(this)}}
   bk_move(dt,shift){const p=this.player;p.cr=cl((p.cr||0)+(p.crouch&&!p.hidden?1:-1)*dt/.15,0,1);
     const run=shift&&!this.bk.has&&!p.exhausted&&p.stamina>0&&p.moving&&!p.hidden;
     p.noise=p.hidden||!p.moving?0:p.crouch?(run?.3:.08):run?1:.55;return run}
@@ -1800,8 +1776,7 @@ class Game{
     obj.forEach((s,i)=>{ctx.font=F(22);const w=ctx.measureText(s).width;box(rect(W-30-w-7,66+i*38,w+14,32),"#000","#c8c8c8",1);T(s,F(22),W-30-w,69+i*38,"#f0f0f0")});
     if(P){const near=cl(1-(b.near-1)/5,0,1);if(near>0){const gr=ctx.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,H*.95);gr.addColorStop(0,"rgba(120,0,0,0)");gr.addColorStop(1,`rgba(150,0,0,${near*(.45+.25*Math.sin(this.t*(5+near*7)))})`);ctx.fillStyle=gr;ctx.fillRect(0,0,W,H)}
       const q=cl(b.work/PIPE.burst,0,1);T(t("bk.noise"),F(18),W/2,H-92,q>.7?"#ff6a5a":"#bdbdbd",1);ctx.fillStyle="#1e1e1e";ctx.fillRect(W/2-100,H-78,200,10);ctx.fillStyle=q>.7?"#ff4a38":"#d6d0cc";ctx.fillRect(W/2-100,H-78,200*q,10)}
-    if(K==="store"){const near=cl(1-(b.near-1)/5,0,1);if(near>0){const gr=ctx.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,H*.95);gr.addColorStop(0,"rgba(120,0,0,0)");gr.addColorStop(1,`rgba(150,0,0,${near*(.4+.2*Math.sin(this.t*(5+near*7)))})`);ctx.fillStyle=gr;ctx.fillRect(0,0,W,H)}
-      if(MIC.on){const q=cl(MIC.level/Math.max(MIC.floor*5,.04),0,1),hot=MIC.power>0;T(t("bk.mic.bar"),F(18),W/2,H-92,hot?"#ff6a5a":"#bdbdbd",1);ctx.fillStyle="#1e1e1e";ctx.fillRect(W/2-100,H-78,200,10);ctx.fillStyle=hot?"#ff4a38":"#d6d0cc";ctx.fillRect(W/2-100,H-78,200*q,10)}}
+    if(P&&MIC.on){const q=cl(MIC.level/Math.max(MIC.floor*5,.04),0,1),hot=MIC.power>0;T(t("bk.mic.bar"),F(18),W/2,H-134,hot?"#ff6a5a":"#bdbdbd",1);ctx.fillStyle="#1e1e1e";ctx.fillRect(W/2-100,H-120,200,10);ctx.fillStyle=hot?"#ff4a38":"#d6d0cc";ctx.fillRect(W/2-100,H-120,200*q,10)}
     if(this.hold>0){ctx.fillStyle="#1e1e1e";ctx.fillRect(W/2-100,H-160,200,8);ctx.fillStyle="#f0f0f0";ctx.fillRect(W/2-100,H-160,100*this.hold,8)}
     const it=this.interact;if(this.mode==="play"&&it)T(t(it.tip||"tip."+it.k),F(32,1),W/2,H-135,0,1);
     if(this.msg_t>0)T(this.msg,F(22),W/2,90,"#ebebeb",1,Math.min(1,this.msg_t));
