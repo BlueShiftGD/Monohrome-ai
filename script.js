@@ -538,18 +538,50 @@ const MOB={
     if(!b.grace&&(p.hidden?(loud&&dist<1.25):dist<(p.crouch&&!p.moving&&!loud?.42:.7))){g.kill({type:3});if(g.mode!=="play")return}
     b.near=dist;m4Frames();L.items=[{k:"m4_"+m.anim,x:m.x,y:m.y}]}};
 
+const BOIL={walk:1.5,turn:.4,wake:1.6,kill:.65};
+const LIV={beds:[[4,1],[10,1],[2,5],[12,5],[4,6],[10,6]],
+  setup(b){const d1=ri(1,6),d2=ri(2,7),free=shuf([0,1,2,3,4,5].filter(i=>i!==d1-1)),gone=new Set(shuf([1,2,3,4,5,6,7,8,9,10,11]).slice(0,d2)),
+      row=a=>a.map(i=>i+(gone.has(i)?" ✗":" ●")).join("     ");
+    b.liv={d1,d2,gone:[...gone].sort((x,y)=>x-y),diary:free.slice(0,3),read:new Set(),list:row([1,2,3,4])+"\n"+row([5,6,7,8])+"\n"+row([9,10,11]),awake:false,t:0,flk:rnd(9,14),mon:null};this.sleep(b,0)},
+  pos(i){const[x,y]=this.beds[i];return{x:12+x+.5,y:12+y+.5}},
+  sleep(b,rest){const v=b.liv;v.mon=Object.assign(this.pos(v.d1-1),{up:false,rest,un:0,path:[],repath:0,step:0})},
+  enter(g){const v=g.bk.liv;g.level.dark=0;v.t=0;this.sleep(g.bk,3);this.draw(g)},
+  draw(g){const v=g.bk.liv,m=v.mon,it=[];DECAL.boil_lie=[.95,.55,lieSprite()];
+    this.beds.forEach((q,i)=>{const d=v.diary.indexOf(i);it.push(Object.assign(this.pos(i),{k:d>=0&&!v.read.has(d)?"bedd":"bed",n:i+1,diary:d}))});
+    it.push({k:m.up?"boil":"boil_lie",x:m.x,y:m.y});g.level.items=it},
+  seen(g,m){const p=g.player,L=g.level,dx=m.x-p.x,dy=m.y-p.y;return!p.hidden&&!(L.dark>0)&&hyp(dx,dy)<9&&Math.abs(angD(Math.atan2(dy,dx),p.angle))<Math.atan(K)+.06&&L.los(p.x,p.y,m.x,m.y,0)},
+  update(g,dt){const p=g.player,L=g.level,b=g.bk,v=b.liv,m=v.mon;v.t+=dt;if(v.t>30)v.awake=true;
+    L.dark=Math.max(0,(L.dark||0)-dt);
+    if(v.awake){const was=v.flk;v.flk-=dt;if(was>1.1&&v.flk<=1.1)blip("drawer",.9,0);if(v.flk<=0){v.flk=rnd(12,20);L.dark=1;blip("boom",.35,0)}}
+    const home=this.pos(v.d1-1),seen=this.seen(g,m),dist=hyp(m.x-p.x,m.y-p.y);m.rest=Math.max(0,m.rest-dt);m.un=seen?0:m.un+dt;
+    if(!m.up){if(v.awake&&!m.rest&&!p.hidden&&m.un>BOIL.wake){m.up=true;m.un=0;m.path=[];g.snd3d("door_close",m.x,m.y,0,20,.9)}}
+    else if(!seen&&(p.hidden||m.un>BOIL.turn)){const to=p.hidden?home:p;m.repath-=dt;
+      if(m.repath<=0){m.repath=.35;m.path=L.path_to([Math.floor(m.x),Math.floor(m.y)],[Math.floor(to.x),Math.floor(to.y)],0)}
+      while(m.path.length&&hyp(m.path[0][0]+.5-m.x,m.path[0][1]+.5-m.y)<.1)m.path.shift();
+      const tx=m.path.length?m.path[0][0]+.5:to.x,ty=m.path.length?m.path[0][1]+.5:to.y,dx=tx-m.x,dy=ty-m.y,d=hyp(dx,dy),st=Math.min(d,BOIL.walk*dt);
+      if(d>.01){m.x+=dx/d*st;m.y+=dy/d*st;m.step-=st;if(m.step<=0){m.step=.7;g.snd3d("step",m.x,m.y,0,14,1.1)}}
+      if(p.hidden&&hyp(m.x-home.x,m.y-home.y)<.15)this.sleep(b,9)}
+    if(v.mon.up&&!p.hidden&&!seen&&dist<BOIL.kill){g.kill({type:1});if(g.mode!=="play")return}
+    this.draw(g)}};
+let LIE=null;
+function lieSprite(){const s=SPR_BOILED;if(LIE&&LIE.from===s.gy)return LIE.sp;const w=s.h,h=Math.round(s.w*1.9),
+    turn=a=>{const o=new Uint8Array(w*h);for(let y=0;y<s.w;y++)for(let x=0;x<w;x++)o[y*w+x]=a[x*s.w+y];return o},
+    sp={w,h,gy:turn(s.gy),al:turn(s.al)};if(s.cc)sp.cc={r:turn(s.cc.r),g:turn(s.cc.g),b:turn(s.cc.b)};LIE={from:s.gy,sp};return sp}
+
 const ROOM={
   update(g,dt){const p=g.player,L=g.level,b=g.bk;
     if(g.interact&&g.interact.k==="bk.case"&&PIPES.held(g)&&!b.card){g.hold+=dt*2/3.5;b.creak-=dt;if(b.creak<=0){b.creak=.6;blip("drawer",.5,0)}
       if(g.hold>=2){g.hold=0;b.card=true;blip("pickup",1,0);g.notify(t("bk.n.card"),4)}}else g.hold=0;
+    if(L.kind==="living"){LIV.update(g,dt);return}
     b.amb-=dt;if(b.amb<=0){b.amb=rnd(9,18);const c=PIPES.far(g,4);g.snd3d(pick(["step","drawer","door_close","open"]),c[0]+.5,c[1]+.5,0,20,.8)}},
-  look(g){const p=g.player,L=g.level,b=g.bk;for(const o of L.floors[0].stands)if(hyp(o.x-p.x,o.y-p.y)<1.1&&Math.abs(mod(Math.atan2(o.y-p.y,o.x-p.x)-p.angle+Math.PI,2*Math.PI)-Math.PI)<.8&&L.los(p.x,p.y,o.x,o.y,0))return{k:"stand",o};
+  look(g){const p=g.player,L=g.level,b=g.bk;for(const o of L.items)if(o.diary>=0&&hyp(o.x-p.x,o.y-p.y)<1.4&&Math.abs(angD(Math.atan2(o.y-p.y,o.x-p.x),p.angle))<.7&&L.los(p.x,p.y,o.x,o.y,0))return{k:"bk.diary",o,tip:"bk.tip.read"};
+    for(const o of L.floors[0].stands)if(hyp(o.x-p.x,o.y-p.y)<1.1&&Math.abs(mod(Math.atan2(o.y-p.y,o.x-p.x)-p.angle+Math.PI,2*Math.PI)-Math.PI)<.8&&L.los(p.x,p.y,o.x,o.y,0))return{k:"stand",o};
     const[dist,v,,,mx,my]=g.cast(p.x,p.y,Math.cos(p.angle),Math.sin(p.angle));if(dist>=1.6)return null;
     if(v===2)return{k:"hide",o:[mx,my]};
     if(v===3)return{k:"bk.back",tip:"bk.tip.back"};
     if(v===8)return L.kind==="living"?{k:"bk.board",tip:"bk.tip.look"}:{k:"bk.case",tip:b.card?"bk.tip.done":"bk.tip.case"};
     return null},
-  use(g,it){if(it.k==="bk.back"){g.bk_leave_room();return true}if(it.k==="bk.board"){g.readNote("bk.note.board");return true}return it.k==="bk.case"}};
+  use(g,it){if(it.k==="bk.back"){g.bk_leave_room();return true}if(it.k==="bk.board"){g.noteArgs={list:g.bk.liv.list};g.readNote("bk.note.board");return true}if(it.k==="bk.diary"){const v=g.bk.liv;v.read.add(it.o.diary);v.awake=true;g.readNote("bk.note.diary"+(it.o.diary+1));return true}return it.k==="bk.case"}};
 // свой набор хуков: условия забега из this.CD в бункер не попадают
 const BUNK={
   light(g){g.light=1;g.fstate="normal";const L=g.level,on=g.bk.power;L.far=on?15:10;
@@ -594,7 +626,7 @@ const BUNK={
     else return false;
     return true},
   // свет по мировым координатам + подписи над проходами
-  shade(g,{buf,zb,hor,cx,cy,dx_,dy_,plx,ply,pz}){const p=g.player,L=g.level,P=L.room,on=!P&&g.bk.power,base=P?.17:on?.34:.16,r2=P?9:on?22:10,pow=P?.7:on?.55:.6,lamps=L.floors[0].lamps,EM=bkArt().EM,
+  shade(g,{buf,zb,hor,cx,cy,dx_,dy_,plx,ply,pz}){const p=g.player,L=g.level,P=L.room,on=!P&&g.bk.power,base=(L.dark>0?.15:1)*(P?.17:on?.34:.16),r2=P?9:on?22:10,pow=(L.dark>0?.08:1)*(P?.7:on?.55:.6),lamps=L.floors[0].lamps,EM=bkArt().EM,
       al=P?L.pipes&&g.bk.pressure:!on,red=!SET.mono&&al,pulse=al&&Math.floor(g.t*(P?2.6:1.4))%2===0?.55:1;
     for(let c=0;c<RW;c++){const cm=2*c/RW-1,rx=dx_+plx*cm,ry=dy_+ply*cm;
       for(let y=0,i=c;y<RH;y++,i+=RW){const q=y-hor,d=q?Math.min(zb[c],PROJ*(q>0?.5+pz:.5-pz)/Math.abs(q)):zb[c],x=cx+rx*d,z=cy+ry*d;let l=base,em=0;
@@ -758,8 +790,8 @@ function bkArt(){if(BKART)return BKART;
     if(v){for(const y of[70,160]){plate(g,20,y,216,26,"#77705f");plate(g,26,y-12,58,18,"#cfc9b6");plate(g,84,y-6,146,16,"#56616a")}for(const x of[14,232])plate(g,x,34,12,212,"#3d3a33");for(let y=80;y<240;y+=26)plate(g,208,y,30,5,"#3d3a33")}
     else{plate(g,42,56,70,86,"#2c2a26");rect_(g,"#b9b19a",50,64,54,70);disc(g,"#6b6354",77,90,13);rect_(g,"#6b6354",62,104,30,30);line(g,"#7a241a",5,[[60,74],[96,124]]);line(g,"#7a241a",5,[[96,74],[60,124]]);for(let i=0;i<4;i++)line(g,"rgba(40,20,12,.8)",4,[[160+i*15,60],[140+i*15,150]])}
     rect_(g,"#23221e",0,242,256,14);grime(g,256,256,251+v,1.1)});
-  const board=()=>make(256,256,(g,e)=>{rect_(g,"#5f5c51",0,0,256,256);plate(g,18,30,220,190,"#6b4b2c");rect_(g,"#3c4a3a",30,42,196,166);txt(g,"СМЕНА 3",128,58,22,"#e6e0c8");
-    const r=mulberry(9);for(let j=0;j<3;j++)for(let i=0;i<4;i++){const x=42+i*45,y=76+j*42;rect_(g,"#d6d0bc",x,y,34,36);disc(g,"#5a554a",x+17,y+13,7);rect_(g,"#5a554a",x+8,y+20,18,11);if(r()<.45)line(g,"#a01d12",4,[[x+3,y+3],[x+31,y+33]])}
+  const board=gone=>make(256,256,(g,e)=>{rect_(g,"#5f5c51",0,0,256,256);plate(g,18,30,220,190,"#6b4b2c");rect_(g,"#3c4a3a",30,42,196,166);txt(g,"СМЕНА 3",128,58,22,"#e6e0c8");
+    let num=0;for(let j=0;j<3;j++)for(let i=0;i<4;i++){const x=42+i*45,y=76+j*42;rect_(g,"#d6d0bc",x,y,34,36);disc(g,"#5a554a",x+17,y+13,7);rect_(g,"#5a554a",x+8,y+20,18,11);if(!(i===2&&j===2)&&gone.includes(++num))line(g,"#a01d12",4,[[x+3,y+3],[x+31,y+33]])}
     rect_(g,"#101010",132,160,34,36);txt(g,"?",149,179,26,"#ff5040");rect_(e,"rgba(255,255,255,.9)",132,160,34,36);grime(g,256,256,257,.6)});
   const shelf=v=>make(256,256,(g)=>{rect_(g,"#1b1a17",0,0,256,256);const r=mulberry(300+v);for(const y of[76,158,240]){let x=12;while(x<232){const w=30+r()*52,h=34+r()*34,c=["#7a6238","#56604f","#6b4a36","#4e5a64","#837c6a"][r()*5|0];if(x+w>244)break;
         if(r()<.28){ring(g,"#111",x+w/2,y-20,19,4);disc(g,c,x+w/2,y-20,18)}else{plate(g,x,y-h,w,h,c);line(g,"rgba(20,14,8,.5)",3,[[x+4,y-h+4],[x+w-4,y-4]]);rect_(g,"#c9c2a8",x+8,y-h+10,Math.min(26,w-14),12)}x+=w+4+r()*14}
@@ -784,7 +816,7 @@ function bkArt(){if(BKART)return BKART;
     if(L.kind){
       if(t===2){const fr=L.front[mx+":"+my];T=fr&&nx-mx===fr[0]&&ny-my===fr[1]?locker:lockerSide}
       else if(t===3)T=lazy(L.kind+"d",()=>doors[L.kind](false));
-      else if(t===8)T=L.kind==="living"?lazy("board",board):lazy("case"+ +b.card,()=>safe(b.card));
+      else if(t===8)T=L.kind==="living"?lazy("board"+L.gone,()=>board(L.gone||[])):lazy("case"+ +b.card,()=>safe(b.card));
       else{const k=(mx*5+my*3)%4;T=L.kind==="living"?lazy("lw"+(k===1?1:0),()=>lwall(k===1?1:0)):lazy("sw"+k,()=>shelf(k))}}
     else if(L.pipes){
       if(t===2){const fr=L.front[mx+":"+my];T=fr&&nx-mx===fr[0]&&ny-my===fr[1]?locker:lockerSide}
@@ -809,7 +841,7 @@ function bkArt(){if(BKART)return BKART;
 
   const fixtures=(gm,o)=>{const{cx,cy,dx_,dy_,hor,pz,hg,zb,cc}=o,on=gm.bk.power,L=gm.level,lit=L.floors[0].lamps,list=[];
     const bl=Math.floor(gm.t*1.4)%2===0;
-    if(L.room){for(const p of L.lampPos)list.push(L.pipes&&gm.bk.pressure?[p,bl?lamps.red:lamps.dark,.2,.2,bl,hg-.5-pz]:[p,lamps.on,.6,.22,true,hg-.5-pz])}
+    if(L.room){for(const p of L.lampPos)list.push(L.pipes&&gm.bk.pressure?[p,bl?lamps.red:lamps.dark,.2,.2,bl,hg-.5-pz]:[p,L.dark>0?lamps.dark:lamps.on,.6,.22,!(L.dark>0),hg-.5-pz])}
     else{for(const p of BK.full.concat([BK.bad])){const l=on&&lit.includes(p);list.push([p,l?lamps.on:lamps.off,.8,.3,l,hg-.5-pz])}
       for(const p of BK.dim)list.push([[p[0]+.7,p[1]],!on&&bl?lamps.red:lamps.dark,.2,.2,!on&&bl,hg-.5-pz])}
     for(const[[lx,ly],sp,wu,hu,l,up]of list){const sx=lx-cx,sy=ly-cy,d=sx*dx_+sy*dy_;if(d<.45||d>14)continue;const lat=-sx*dy_+sy*dx_,scx=RW/2*(1+lat/(d*K)),sw=Math.floor(PROJ*wu/d),sh=Math.floor(PROJ*hu/d),ys=hor-Math.floor(PROJ*up/d),x0=Math.floor(scx-sw/2);if(sw<2||sh<2)continue;
@@ -1006,6 +1038,10 @@ const SPR_LHAND=sprite(60,70,(g,w,h)=>{poly(g,[[.22,1],[.78,1],[.8,.55],[.2,.55]
   for(const[x,t]of[[.2,.12],[.38,0],[.56,.05],[.74,.2]])poly(g,[[x,.6],[x+.14,.6],[x+.1,t],[x+.04,t]],w,h,"#9a9a9a")});
 const DECAL={drop:[.3,.2,SPR_DROP],mark:[.34,.62,SPR_MARK],door:[1,1,SPR_DOOR],glass:[.55,.1,SPR_GLASS],trap:[.5,.14,SPR_TRAP],wire:[.9,.06,SPR_WIRE],chair:[.5,.78,SPR_CHAIR],table:[1.7,.6,SPR_TABLE],cot:[1.7,.32,SPR_COT],cotw:[3,.32,SPR_COT],bin:[.5,.62,SPR_BIN],crack:[.9,.06,SPR_CRACK],gun:[.3,.6,SPR_LGUN],hand:[.3,.45,SPR_LHAND]};
 DECAL.psu=[.5,.32,SPR_DROP];
+const SPR_BEDD=sprite(160,34,(g,w,h)=>{g.fillStyle="#7e7e7e";g.fillRect(0,0,w,h*.4);g.fillStyle="#555";for(let i=1;i<8;i++)g.fillRect(w*i/8,0,2,h*.4);
+  g.fillStyle="#a2a2a2";g.fillRect(0,h*.4,w,h*.1);g.fillStyle="#6c6c6c";for(const x of[.06,.9])g.fillRect(w*x,h*.5,w*.04,h*.5);
+  g.fillStyle="#fff";g.fillRect(w*.38,0,w*.22,h*.36);g.fillStyle="#222";for(let i=0;i<3;i++)g.fillRect(w*.4,h*(.07+i*.1),w*.17,2)});
+DECAL.bed=[.95,.3,SPR_COT];DECAL.bedd=[.95,.3,SPR_BEDD];DECAL.boil=[.52,1,SPR_BOILED];
 function pngSprite(file,sp,noEyes){const im=new Image();
   im.onload=()=>{try{const k=Math.min(1,256/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*k)),h=Math.max(1,Math.round(im.height*k)),d=imgPix(im,w,h),gy=new Uint8Array(w*h),al=new Uint8Array(w*h);
     for(let i=0;i<w*h;i++){gy[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];al[i]=d[i*4+3]}
@@ -1333,7 +1369,7 @@ class Game{
     const pn=rect(W/2-280,H/2-292,560,584);box(pn,"#1a1a1a","#c8c8c8",3);
     T(t(d+".title"),F(24,1),W/2,pn.y+38,"#f0f0f0",1);
     const f=F(18),maxW=pn.w-64;let y=pn.y+82;
-    t(d+".body").split("\n").forEach(par=>{wrapT(par,f,maxW,6).forEach(ln=>{if(y<pn.y+pn.h-54){T(ln,f,pn.x+32,y,"#e6e6e6");y+=22}})});
+    t(d+".body",this.noteArgs).split("\n").forEach(par=>{wrapT(par,f,maxW,6).forEach(ln=>{if(y<pn.y+pn.h-54){T(ln,f,pn.x+32,y,"#e6e6e6");y+=22}})});
     const nc=t("note.close"),hint=nc&&nc!=="note.close"?nc:(TOUCH?"коснись — закрыть":"E / Esc — закрыть");
     T(hint,F(20),W/2,pn.y+pn.h-24,"#9a938e",1)}
   win(){if(this.mp){this.win_end();return}if(this.fin)return;this.fin_begin()}
@@ -1758,13 +1794,13 @@ class Game{
   bk_enter_pipes(){const b=this.bk,p=this.player;b.hub=this.level;if(!b.pipes)b.pipes=makePipesLevel(this.D);this.level=b.pipes;this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;
     this.level.items=[];b.mon=null;micAsk(this)}
   bk_enter_room(id){const b=this.bk;b.hub=this.level;if(!b.rooms[id]){b.rooms[id]=makeRoom(id,this.D);
-      if(id==="living"){const st=b.rooms[id].floors[0].stands.filter(o=>o.y<b.rooms[id].start[1]-3),o=pick(st);o.drawers[ri(0,1)]=["key",""]}}
-    this.level=b.rooms[id];this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;this.level.items=[];blip("door_open",1,0);}
+      if(id==="living"){const st=b.rooms[id].floors[0].stands.filter(o=>o.y<b.rooms[id].start[1]-3),o=pick(st);o.drawers[ri(0,1)]=["key",""];LIV.setup(b);b.rooms[id].gone=b.liv.gone}}
+    this.level=b.rooms[id];this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;this.level.items=[];if(id==="living")LIV.enter(this);blip("door_open",1,0);}
   bk_leave_room(){const b=this.bk,id=this.level.kind;this.level=b.hub;this.reset_player(true);
     Object.assign(this.player,id==="store"?{x:15.6,y:23.5,angle:0}:{x:22.5,y:24.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;blip("door_close",1,0)}
   bk_leave_pipes(){const b=this.bk,p=this.player;MIC.stop();this.level=b.hub;this.reset_player(true);Object.assign(p,{x:18.5,y:24.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;
     if(b.pressure){b.step=5;blip("door_close",1,0);this.level.jerk=.6}}
-  bk_respawn(){this.reset_player(true);this.hold=0;this.interact=null;this.mode="play";this.fade=1;if(this.level.pipes){this.bk.work=0;MOB.spawn(this)}}
+  bk_respawn(){this.reset_player(true);this.hold=0;this.interact=null;this.mode="play";this.fade=1;if(this.level.pipes){this.bk.work=0;MOB.spawn(this)}else if(this.level.kind==="living")LIV.enter(this)}
   bk_move(dt,shift){const p=this.player;p.cr=cl((p.cr||0)+(p.crouch&&!p.hidden?1:-1)*dt/.15,0,1);
     const run=shift&&!this.bk.has&&!p.exhausted&&p.stamina>0&&p.moving&&!p.hidden;
     p.noise=p.hidden||!p.moving?0:p.crouch?(run?.3:.08):run?1:.55;return run}
@@ -1772,7 +1808,7 @@ class Game{
     ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-36,180,8);ctx.fillStyle=p.exhausted?"#787878":"#dcdcdc";ctx.fillRect(30,H-36,180*p.stamina,8);
     ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-14,180,4);ctx.fillStyle="#bbb";ctx.fillRect(30,H-14,180*p.charge,4);
     const P=this.level.pipes,K=this.level.kind,done=b.valves.filter(v=>v>=PIPE.need).length;
-    const obj=[K==="store"?t(b.card?"bk.obj.leave":"bk.obj.card"):K==="living"?t(b.skey?"bk.obj.leave":"bk.obj.key"):P?(b.pressure?t("bk.obj.back"):done<3?t("bk.obj.valves",{n:done}):t("bk.obj.pump")):t(b.has?"bk.obj.insert":b.step>=6?"bk.obj.go":b.step===5?(b.card?"bk.obj.open":b.skey?"bk.obj.store":"bk.obj.living"):"bk.obj"+b.step)];if(b.has)obj.push(t("bk.obj.carry"));if(p.crouch)obj.push(t("bk.crouch"));
+    const obj=[K==="store"?t(b.card?"bk.obj.leave":"bk.obj.card"):K==="living"?t(b.skey?"bk.obj.leave":"bk.obj.key"):P?(b.pressure?t("bk.obj.back"):done<3?t("bk.obj.valves",{n:done}):t("bk.obj.pump")):t(b.has?"bk.obj.insert":b.step>=6?"bk.obj.go":b.step===5?(b.card?"bk.obj.open":b.skey?"bk.obj.store":"bk.obj.living"):"bk.obj"+b.step)];if(b.has)obj.push(t("bk.obj.carry"));if(K==="living")obj.push(t("bk.obj.diaries",{n:b.liv.read.size}));if(p.crouch)obj.push(t("bk.crouch"));
     obj.forEach((s,i)=>{ctx.font=F(22);const w=ctx.measureText(s).width;box(rect(W-30-w-7,66+i*38,w+14,32),"#000","#c8c8c8",1);T(s,F(22),W-30-w,69+i*38,"#f0f0f0")});
     if(P){const near=cl(1-(b.near-1)/5,0,1);if(near>0){const gr=ctx.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,H*.95);gr.addColorStop(0,"rgba(120,0,0,0)");gr.addColorStop(1,`rgba(150,0,0,${near*(.45+.25*Math.sin(this.t*(5+near*7)))})`);ctx.fillStyle=gr;ctx.fillRect(0,0,W,H)}
       const q=cl(b.work/PIPE.burst,0,1);T(t("bk.noise"),F(18),W/2,H-92,q>.7?"#ff6a5a":"#bdbdbd",1);ctx.fillStyle="#1e1e1e";ctx.fillRect(W/2-100,H-78,200,10);ctx.fillStyle=q>.7?"#ff4a38":"#d6d0cc";ctx.fillRect(W/2-100,H-78,200*q,10)}
@@ -1881,6 +1917,7 @@ class Game{
       const fy0=hor+Math.floor(PROJ*(.5+pz)/d),bot=k==="hand"?Math.min(RH,fy0)+Math.floor(sh*(1-o.z)):hor+Math.floor(PROJ*(.5+pz-(k==="ply"?o.z:0))/d),yc=k==="hand"?Math.min(RH,fy0):RH,top=bot-sh,x0=Math.floor(scx-sw/2),c0=Math.max(0,x0),c1=Math.min(RW,x0+sw);if(c0>=c1)continue;
       if((k==="mon"||k==="ghost")&&sp.ey&&!(o.freeze>0)&&!(o.stun>0)&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])eyes.push([scx,top+sh*sp.ey,sw,sh,d]);
       let br=k==="mon"||k==="ghost"?1:Math.floor(255*Math.pow(Math.max(0,1-d/R),1.25)*.9)/255;if(k==="trap")br*=.5;if(k==="mark"){if(scx>=0&&scx<RW)this.labels.push([scx*W/RW,Math.max(22,top*H/RH-12),"#"+o.n,Math.min(d,6)]);mks.push([sp,x0,c0,c1,top,sw,sh]);continue}
+      if(L.dark>0)br*=.2;if(o.n&&(k==="bed"||k==="bedd")&&d<7&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])this.labels.push([scx*W/RW,Math.max(22,top*H/RH-40),"№ "+o.n,d]);
       if(k==="ply"){if(o.torch)br=Math.max(br,.75*Math.max(0,1-d/12));br=Math.min(1,br+.1);if(scx>=0&&scx<RW&&d<zb[Math.floor(scx)]&&d<13)this.labels.push([scx*W/RW,top*H/RH-14,o.n,d])}
       for(let c=c0;c<c1;c++){if(d>=zb[c])continue;const u=Math.floor((c-x0)*sp.w/sw);
         for(let y=Math.max(0,top);y<Math.min(yc,top+sh);y++){const i=Math.floor((y-top)*sp.h/sh)*sp.w+u,a=sp.al[i];if(!a)continue;const v=sp.gy[i]*br,j=y*RW+c;buf[j]=a===255?v:buf[j]*(1-a/255)+v*a/255;if(cc)pcol(j,a,sp,i)}}}
