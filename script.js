@@ -355,17 +355,18 @@ function makeLiftLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(1
     floors:[{grid:g,stands:[],lamps:[[20,20]],haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[[],[]]});
   return Lf}
 // ---------- акт 3: бункер, хаб ----------
-const BK={door:[[19,14],[20,14],[21,14]],panel:[23,14],sock:[10,17],lift:[[26,22],[26,23]],hides:[[14,15],[26,15],[16,26],[24,26]],
-  wings:[{id:"store",x:14,y:23,fx:15.02,fy:23.5},{id:"pipes",x:18,y:26,fx:18.5,fy:25.98},{id:"living",x:22,y:26,fx:22.5,fy:25.98},{id:"lab",x:26,y:17,fx:25.98,fy:17.5}],
-  dim:[[20.5,15.5],[15.5,18.5]],full:[[20.5,15.5],[15.5,18.5],[17.5,20.5],[20.5,23.5],[20.5,19.5],[12.5,17.5],[24.5,16.5]],bad:[23.5,21.5]};
+const BK={door:[[19,14],[20,14],[21,14]],panel:[23,14],sock:[10,17],lift:[[36,26],[36,27]],hides:[[14,15],[36,15],[16,32],[34,32]],
+  wings:[{id:"store",x:14,y:23,fx:15.02,fy:23.5},{id:"pipes",x:21,y:32,fx:21.5,fy:31.98},{id:"living",x:29,y:32,fx:29.5,fy:31.98},{id:"lab",x:36,y:18,fx:35.98,fy:18.5}],
+  pillars:[[19,19],[25,19],[31,19],[22,23],[28,23],[19,27],[25,27],[31,27]],
+  dim:[[20.5,15.5],[15.5,18.5]],full:[[20.5,15.5],[15.5,21.5],[21.5,21.5],[28.5,18.5],[34.5,21.5],[21.5,29.5],[30.5,28.5],[12.5,17.5],[34.5,29.5]],bad:[26.5,25.5]};
 function makeBunkerLevel(D){const S=SZ,g=Array.from({length:S},()=>Array(S).fill(1)),Lf=Object.create(Level.prototype);
   const room=(x0,y0,w,h)=>{for(let y=y0;y<y0+h;y++)for(let x=x0;x<x0+w;x++)g[y][x]=0},set=([x,y],v)=>{g[y][x]=v};
-  room(15,15,11,11);room(11,16,3,4);g[16][14]=0;for(const[x,y]of[[18,18],[22,18],[18,22],[22,22]])g[y][x]=1;
+  room(15,15,21,17);room(11,16,3,4);g[16][14]=0;for(const[x,y]of BK.pillars)g[y][x]=1;
   BK.door.forEach(c=>set(c,4));set(BK.panel,8);set(BK.sock,8);BK.lift.forEach(c=>set(c,5));BK.hides.forEach(c=>set(c,2));BK.wings.forEach(w=>set([w.x,w.y],3));
   const cable=new Set();for(let x=15;x<=23;x++)cable.add(x+":15");for(const c of["15:16","14:16","13:16","12:16","11:16","11:17"])cable.add(c);
-  Object.assign(Lf,{bunker:true,D:D||DIFF.hard,CD:{},mp:false,size:S,gate_floor:0,wedge:new Set(),smokes:[],start:[24.5,23.5],start_angle:Math.PI,gate_c:[-99,-99],
+  Object.assign(Lf,{bunker:true,D:D||DIFF.hard,CD:{},mp:false,size:S,gate_floor:0,wedge:new Set(),smokes:[],start:[34.5,26.5],start_angle:Math.PI,gate_c:[-99,-99],
     stairs:{x:-60,y:-60},stairs_exit:[[-60,-60,0],[-60,-60,0]],lift:[-99,-99],pon:new Set(),easter:null,code:"0000",sc:0,cells:[],cable,jerk:0,far:10,
-    items:[{k:"psu",x:25.5,y:25.5}], // TODO склад: временно блок лежит в дальнем углу зала
+    items:[{k:"psu",x:35.5,y:31.5}],
     floors:[{grid:g,stands:[],lamps:BK.dim,haz:[]},{grid:g.map(r=>r.slice()),stands:[],lamps:[],haz:[]}],doors:[[],[]]});
   return Lf}
 // ---------- акт 3: трубы ----------
@@ -683,17 +684,76 @@ const ROOM={
     return null},
   use(g,it){if(it.k==="bk.back"){g.bk_leave_room();return true}if(it.k==="bk.board"){g.noteArgs={list:g.bk.liv.list};g.readNote("bk.note.board");return true}if(g.level.kind==="lab"&&LAB.use(g,it))return true;if(it.k==="bk.diary"){const v=g.bk.liv;v.read.add(it.o.diary);v.awake=true;g.readNote("bk.note.diary"+(it.o.diary+1));return true}if(it.k==="bk.bench"){const st=g.bk.st;if(st.built)g.notify(t("bk.n.uv"),5);else if(st.have.size<3)g.notify(t("bk.n.parts",{n:st.have.size}),3);return true}return it.k==="bk.case"||it.k==="bk.box"}};
 // свой набор хуков: условия забега из this.CD в бункер не попадают
+const FINAL={gate:30,watch:1.8,dark:1.25,light:2.8,walk:1.4,run:2.35,roam:.75,kill:.6,hear:7};
+function turnSprite(s){const w=s.h,h=s.w,turn=a=>{const o=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)o[y*w+x]=a[x*s.w+y];return o},sp={w,h,gy:turn(s.gy),al:turn(s.al)};
+  if(s.cc)sp.cc={r:turn(s.cc.r),g:turn(s.cc.g),b:turn(s.cc.b)};return sp}
+const CINE={len:3.4,
+  scenes:[{id:"living",cam:[13.5,13.5,0],from:[24.5,13.5],to:[15.2,13.5],mon:"boil",props:["bed","stand","bed","bed","stand","bed","stand","bed"]},
+    {id:"store",cam:[13.5,23.5,0],from:[24.5,23.5],to:[15.2,23.5],mon:"locust",props:["box","boxo","box","stand","box","box","boxo","box","box"]},
+    {id:"lab",cam:[13.5,13.5,0],from:[24.5,13.5],to:[15.2,13.5],mon:"m4",props:["rec","lure0","box","bed","rec","lure0","stand","box"]},
+    {id:"hall",cam:[24,17,Math.PI/2],len:5.5}],
+  art(){m4Frames();DECAL.bed=[1,.34,SPR_COT];DECAL.boil=[.62,1.15,SPR_BOILED];DECAL.locust=[.42,1.15,SPR_LOCUST];DECAL.box=[.5,.4,mkBox(false)];DECAL.boxo=[.5,.4,mkBox(true)];DECAL.stand=[.5,.36,SPR_STAND];DECAL.wr_stand=[.34,.5,turnSprite(SPR_STAND)];DECAL.wr_bed=[.36,.8,turnSprite(SPR_COT)];DECAL.wr_box=[.34,.46,turnSprite(mkBox(false))]},
+  wreck(k){return k==="bed"?pick(["wr_bed","bed"]):k==="stand"?"wr_stand":k==="box"?pick(["boxo","wr_box"]):k},
+  start(g){const b=g.bk;this.art();b.cine={i:-1,t:0,hub:g.level,debris:this.litter()};b.fin=null;g.mode="cine";g.interact=null;g.hold=0;g.msg_t=0;this.next(g)},
+  litter(){const out=[],kinds=["bed","bed","bed","bed","stand","stand","stand","box","box","box","rec","lure0"],big={bed:1,stand:1};
+    for(let n=0;n<600&&out.length<30;n++){const x=rnd(15.8,35.2),y=rnd(17.5,30.8);
+      if(BK.pillars.some(([a,c])=>hyp(x-a-.5,y-c-.5)<1.5)||out.some(o=>hyp(x-o.x,y-o.y)<2)||(x>18&&x<26&&y<19))continue;const k=pick(kinds);out.push({k:this.wreck(k),x,y,z:0,block:!!big[k]})}return out},
+  next(g){const b=g.bk,c=b.cine,p=g.player;c.i++;c.t=0;if(c.i>=this.scenes.length){this.chase(g);return}const S=this.scenes[c.i];
+    if(S.id==="hall"){g.level=c.hub;c.hub.debris=[];c.props=c.debris.map(o=>{const from=pick([[21.5,30.5],[29.5,30.5],[34.5,20]]),T=rnd(.7,1.3);return{to:o,k:o.k,x:from[0],y:from[1],z:0,wait:rnd(.2,2.6),T,age:0,x0:from[0],y0:from[1]}});
+      c.mons=[{k:"boil",x:29.5,y:31,tx:28,ty:21},{k:"m4",x:21.5,y:31,tx:22,ty:20.5},{k:"locust",x:35,y:22,tx:26,ty:22}]}
+    else{const L=makeRoom(S.id,g.D);L.cine=true;L.gone=b.liv?b.liv.gone:[];L.floors[0].stands=[];g.level=L;
+      c.props=S.props.map((k,i)=>({k,x:16.2+i*(7.6/(S.props.length-1)),y:S.from[1]+(i%2?.22:-.22),z:0,vx:0,vy:0,vz:0,hit:false}));c.mons=[{k:S.mon,x:S.from[0],y:S.from[1]}]}
+    g.reset_player(true);Object.assign(p,{x:S.cam[0],y:S.cam[1],angle:S.cam[2],cam:[S.cam[0],S.cam[1]],torch:true,charge:1,floor:0,z:0,cr:0});g.level.items=[];g.fade=.6;blip("boom",.9,0);vib([120])},
+  crash(g,x,y){g.level.jerk=.45;g.snd3d(pick(["door_close","boom","drawer"]),x,y,0,30,1.3)},
+  update(g,dt){const c=g.bk.cine,S=this.scenes[c.i],p=g.player,L=g.level;c.t+=dt;g.fade=Math.max(0,g.fade-dt*2);L.jerk=Math.max(0,L.jerk-dt);p.cam=[p.x,p.y];BUNK.light(g);const anim=Math.floor(c.t*8)%4;
+    if(S.id==="hall"){for(const m of c.mons){const d=hyp(m.tx-m.x,m.ty-m.y),st=Math.min(d,3*dt);if(d>.05){m.x+=(m.tx-m.x)/d*st;m.y+=(m.ty-m.y)/d*st}}
+      for(const o of c.props){if(o.wait>0){o.wait-=dt;continue}if(o.age>=o.T)continue;o.age=Math.min(o.T,o.age+dt);const q=o.age/o.T;o.x=o.x0+(o.to.x-o.x0)*q;o.y=o.y0+(o.to.y-o.y0)*q;o.z=Math.sin(q*Math.PI)*.55;if(q>=1)this.crash(g,o.x,o.y)}}
+    else{const m=c.mons[0],q=Math.min(1,c.t/(this.len-.5));m.x=S.from[0]+(S.to[0]-S.from[0])*q;
+      for(const o of c.props){if(!o.hit&&m.x-o.x<.7){o.hit=true;o.vx=-rnd(.2,1.1);o.vy=rnd(-.35,.35);o.vz=rnd(1.3,2.2);this.crash(g,o.x,o.y)}
+        if(o.hit&&(o.z>0||o.vz>0)){o.vz-=5.5*dt;o.z+=o.vz*dt;o.x+=o.vx*dt;o.y=cl(o.y+o.vy*dt,S.from[1]-.35,S.from[1]+.35);if(o.z<=0){o.z=0;o.vz=0;o.k=this.wreck(o.k);this.crash(g,o.x,o.y)}}}}
+    L.items=c.props.filter(o=>!(o.wait>0)).map(o=>({k:o.k,x:o.x,y:o.y,z:o.z})).concat(c.mons.map(m=>({k:m.k==="m4"?"m4_"+anim:m.k,x:m.x,y:m.y})));
+    if(c.t>(S.len||this.len))this.next(g)},
+  skip(g){if(g.mode==="cine"&&g.bk.cine)this.chase(g)},
+  draw(g){const c=g.bk.cine,S=this.scenes[Math.min(c.i,this.scenes.length-1)],h=Math.round(H*.1);ctx.fillStyle="#000";ctx.fillRect(0,0,W,h);ctx.fillRect(0,H-h,W,h);
+    if(g.fade>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,g.fade)})`;ctx.fillRect(0,h,W,H-2*h)}
+    T(t("bk.cine."+S.id),F(32,1),W/2,h/2-16,"#f0f0f0",1);T(t(TOUCH?"bk.cine.tap":"bk.cine.skip"),F(18),W/2,H-h/2-9,"#999",1)},
+  // ---------- финальный побег ----------
+  chase(g,again){const b=g.bk,p=g.player;this.art();g.level=b.cine.hub;const L=g.level,left=again&&b.fin?Math.min(FINAL.gate,b.fin.left+8):FINAL.gate;
+    BK.hides.forEach(([x,y])=>L.floors[0].grid[y][x]=1);L.debris=b.cine.debris;BK.door.forEach(([x,y])=>L.floors[0].grid[y][x]=4);
+    const mon=(type,x,y,wait)=>({type,x,y,wait,path:[],repath:0,goal:null,step:0});
+    if(!again)g.lives=Math.max(g.lives,Math.min(3,g.maxl));b.fin={left,open:false,mons:[mon(1,29.5,31.4,2),mon(2,35.4,18.5,4),mon(3,21.5,31.4,6)]};
+    g.mode="play";g.reset_player(true);Object.assign(p,{x:23.8,y:15.7,angle:Math.PI/2,cam:[23.8,15.7],torch:false,charge:1,stamina:1,exhausted:false});g.fade=.8;g.hold=0;g.interact=null;g.grab(true);
+    this.draw_items(g);blip("lift",1,0);if(!again)g.readNote("bk.note.final")},
+  draw_items(g){const f=g.bk.fin,anim=Math.floor(g.t*7)%4;g.level.items=g.level.debris.concat(f.mons.map(m=>({k:m.type===1?"boil":m.type===2?"locust":"m4_"+anim,x:m.x,y:m.y})))},
+  run(g,dt){const b=g.bk,f=b.fin,p=g.player,L=g.level;L.jerk=Math.max(0,L.jerk-dt);
+    if(!f.open){const was=Math.ceil(f.left/8);f.left=Math.max(0,f.left-dt);if(Math.ceil(f.left/8)<was){L.jerk=.5;blip("lift",.8,0)}
+      if(!f.left){f.open=true;BK.door.forEach(([x,y])=>L.floors[0].grid[y][x]=0);L.jerk=1.2;blip("door_open",1,0);vib([300,100,300])}}
+    if(f.open&&p.y<14.85){g.win_end();return}
+    for(const m of f.mons){if(m.wait>0){m.wait-=dt;continue}const dx=p.x-m.x,dy=p.y-m.y,d=hyp(dx,dy);let speed=0;
+      if(m.type===1){const seen=Math.abs(angD(Math.atan2(-dy,-dx),p.angle))<Math.atan(K)+.06&&L.los(p.x,p.y,m.x,m.y,0);if(!seen){speed=FINAL.watch;m.goal=[p.x,p.y]}}
+      else if(m.type===2){speed=p.torch?FINAL.light:FINAL.dark;m.goal=[p.x,p.y]}
+      else{if(p.moving&&!p.crouch&&d<(p.sprinting?14:FINAL.hear)){speed=p.sprinting?FINAL.run:FINAL.walk;m.goal=[p.x,p.y]}
+        else{speed=FINAL.roam;if(!m.goal||hyp(m.x-m.goal[0],m.y-m.goal[1])<.4)m.goal=[rnd(16,35),rnd(16,31)]}}
+      if(speed){m.repath-=dt;const[gx,gy]=m.goal;let tx=gx,ty=gy;
+        if(!L.los(m.x,m.y,gx,gy,0)||m.path.length){if(m.repath<=0){m.repath=.3;m.path=L.los(m.x,m.y,gx,gy,0)?[]:L.path_to([Math.floor(m.x),Math.floor(m.y)],[Math.floor(gx),Math.floor(gy)],0)}
+          while(m.path.length&&hyp(m.path[0][0]+.5-m.x,m.path[0][1]+.5-m.y)<.15)m.path.shift();if(m.path.length){tx=m.path[0][0]+.5;ty=m.path[0][1]+.5}}
+        const ex=tx-m.x,ey=ty-m.y,len=hyp(ex,ey),st=Math.min(len,speed*dt);if(len>.01){m.x+=ex/len*st;m.y+=ey/len*st;m.step-=st;
+          if(m.step<=0){m.step=.7;if(m.type===3)MOB.snd(g,"m4_step",m.x,m.y,16,1);else g.snd3d("step",m.x,m.y,0,16,1.2)}}}
+      const still=m.type===3&&p.crouch&&!p.moving;
+      if(hyp(p.x-m.x,p.y-m.y)<(still?.42:FINAL.kill)&&!(m.type===1&&!speed)){g.kill({type:m.type});if(g.mode!=="play")return}}
+    this.draw_items(g)}};
+
 const BUNK={
-  light(g){g.light=1;g.fstate="normal";const L=g.level,on=g.bk.power;L.far=on?15:10;
+  light(g){g.light=1;g.fstate="normal";const L=g.level,on=g.bk.power;L.far=on?19:12;
     if(L.room){L.far=L.pipes?10:ROOMS[L.kind].far;L.floors[0].lamps=L.lampPos;return true}
     L.floors[0].lamps=on?(Math.sin(g.t*23)+Math.sin(g.t*7.3)>.4?BK.full:BK.full.concat([BK.bad])):BK.dim;return true},
-  onUpdate(g,dt){const p=g.player,L=g.level,b=g.bk;if(g.mode!=="play")return;
+  onUpdate(g,dt){const p=g.player,L=g.level,b=g.bk;if(g.mode==="cine"){CINE.update(g,dt);return}if(g.mode!=="play")return;
     L.jerk=Math.max(0,L.jerk-dt);
     if(p.torch){p.charge=Math.max(0,p.charge-dt/TORCH_SEC);if(p.charge<=0)p.torch=false}
     if(L.pipes){PIPES.update(g,dt);return}
     if(L.kind){ROOM.update(g,dt);return}
+    if(b.fin){CINE.run(g,dt);return}
     const held=keys.has("KeyE")||(TOUCH&&Object.values(g.touch.bf).includes("e"));
-    if(b.open>0){b.open+=dt;L.jerk=Math.max(L.jerk,.25);if(b.open>=4.5)g.win_end();return}
     if(g.interact&&g.interact.k==="bk.wing"&&g.interact.o.id==="pipes"&&b.step>=4&&!b.wheel&&held){g.hold+=dt*2/3;b.creak-=dt;if(b.creak<=0){b.creak=.5;blip("drawer",.6,0)}
       if(g.hold>=2){g.hold=0;b.wheel=true;blip("door_open",1,0);g.bk_enter_pipes()}return}
     if(g.interact&&g.interact.k==="bk.sock"&&b.has&&held){g.hold+=dt;if(g.hold>=2){g.hold=0;b.has=false;b.power=true;b.step=3;
@@ -701,7 +761,7 @@ const BUNK={
     if(g.mode!=="play")return;
     b.knock-=dt;if(b.knock<=0){b.knock=rnd(40,70);b.door=pick(BK.wings);b.n=3;b.gap=0}
     if(b.n>0){b.gap-=dt;if(b.gap<=0){b.n--;b.gap=.42;g.snd3d("step",b.door.fx,b.door.fy,0,30,.6)}}},
-  bkLook(g){const p=g.player,L=g.level;if(L.pipes)return PIPES.look(g);if(L.kind)return ROOM.look(g);
+  bkLook(g){const p=g.player,L=g.level;if(g.bk.fin&&!L.pipes&&!L.kind)return null;if(L.pipes)return PIPES.look(g);if(L.kind)return ROOM.look(g);
     for(const o of L.items)if(hyp(o.x-p.x,o.y-p.y)<1.3&&Math.abs(angD(Math.atan2(o.y-p.y,o.x-p.x),p.angle))<.8)return{k:"bk.psu",o,tip:"bk.tip.psu"};
     const[dist,v,,,mx,my]=g.cast(p.x,p.y,Math.cos(p.angle),Math.sin(p.angle));if(dist>=1.6)return null;
     if(v===2)return{k:"hide",o:[mx,my]};
@@ -717,7 +777,7 @@ const BUNK={
     if(it.k==="bk.wing"&&b.pressure&&it.o.id==="store"){if(b.skey)g.bk_enter_room("store");else say("bk.n.storekey");return true}
     if(it.k==="bk.panel"&&b.pressure&&!b.card){say("bk.n.needcard");return true}
     if(it.k==="bk.panel"&&b.pressure&&!(b.lab&&b.lab.done)){say("bk.n.needlab");return true}
-    if(it.k==="bk.panel"&&b.pressure){if(!b.open){b.open=.01;b.step=6;L.jerk=1;blip("lift",1,0);blip("door_open",1,0);vib([300,100,300])}return true}
+    if(it.k==="bk.panel"&&b.pressure){b.step=6;blip("lift",1,0);CINE.start(g);return true}
     if(it.k==="bk.psu"){L.items=L.items.filter(o=>o!==it.o);b.has=true;b.step=Math.max(b.step,2);g.interact=null;blip("pickup",.8,0);say("bk.n.psu")}
     else if(it.k==="bk.wing")say("bk.n."+it.o.id);
     else if(it.k==="bk.lift")say("bk.n.lift");
@@ -728,7 +788,7 @@ const BUNK={
     else return false;
     return true},
   // свет по мировым координатам + подписи над проходами
-  shade(g,{buf,zb,hor,cx,cy,dx_,dy_,plx,ply,pz}){const p=g.player,L=g.level,P=L.room,on=!P&&g.bk.power,base=(L.dark>0?.15:1)*(P?.17:on?.34:.16),r2=P?9:on?22:10,pow=(L.dark>0?.08:1)*(P?.7:on?.55:.6),lamps=L.floors[0].lamps,EM=bkArt().EM,dim=L.kind==="store"||L.kind==="lab",amb=L.kind==="lab"?.2:.035,fl=L.kind==="lab"?g.bk.lab.lure.filter(l=>l.on>0):[],
+  shade(g,{buf,zb,hor,cx,cy,dx_,dy_,plx,ply,pz}){const p=g.player,L=g.level,P=L.room,on=!P&&g.bk.power,base=(L.dark>0?.15:1)*(L.debris||L.cine?.55:P?.17:on?.34:.16),r2=P?9:on?22:10,pow=(L.dark>0?.08:1)*(P?.7:on?.55:.6),lamps=L.floors[0].lamps,EM=bkArt().EM,dim=!L.cine&&(L.kind==="store"||L.kind==="lab"),amb=L.kind==="lab"?.2:.035,fl=L.kind==="lab"&&!L.cine?g.bk.lab.lure.filter(l=>l.on>0):[],
       al=P?L.pipes&&g.bk.pressure:!on,red=!SET.mono&&al,pulse=al&&Math.floor(g.t*(P?2.6:1.4))%2===0?.55:1;
     for(let c=0;c<RW;c++){const cm=2*c/RW-1,rx=dx_+plx*cm,ry=dy_+ply*cm;
       for(let y=0,i=c;y<RH;y++,i+=RW){const q=y-hor,d=q?Math.min(zb[c],PROJ*(q>0?.5+pz:.5-pz)/Math.abs(q)):zb[c],x=cx+rx*d,z=cy+ry*d;let l=base,em=0;
@@ -736,9 +796,9 @@ const BUNK={
         let tl=0;if(p.torch){const sx=cm*.9,sy=(y-hor)/(RH*.62),k=1-(sx*sx+sy*sy);if(k>0)tl=Math.max(0,1-d/10)*Math.min(1,k*1.8)}
         if(red&&em>0&&!EM[i]){const w=Math.min(1,em*1.6)*(1-Math.min(1,tl*1.5));chR[i]*=1+w*1.1;chG[i]*=1-w*.65;chB[i]*=1-w*.7}
         l=Math.min(1.05,Math.max(l,tl));const v=buf[i]*l;buf[i]=Math.min(255,p.hidden?v:Math.max(v,EM[i]))*VIG[i]}}
-    g.uv=L.kind==="store"&&g.bk.st.built&&p.torch&&!p.hidden?STORE.uv(g,cx,cy,dx_,dy_,hor,pz):null;
+    g.uv=L.kind==="store"&&!L.cine&&g.bk.st.built&&p.torch&&!p.hidden?STORE.uv(g,cx,cy,dx_,dy_,hor,pz):null;
     if(p.hidden)return true;
-    const marks=P?[[L.door[0]+.5,L.door[1]-.02,"bk.s.out"]]:BK.wings.map(w=>[w.fx,w.fy,"bk.s."+w.id]).concat([[20.5,15.02,"bk.s.out"],[14.98,16.5,"bk.s.el"],[25.98,23,"bk.s.lift"]]);
+    const marks=P?[[L.door[0]+.5,L.door[1]-.02,"bk.s.out"]]:BK.wings.map(w=>[w.fx,w.fy,"bk.s."+w.id]).concat([[20.5,15.02,"bk.s.out"],[14.98,16.5,"bk.s.el"],[35.98,27,"bk.s.lift"]]);
     for(const[mx,my,k]of marks){const ex=mx-cx,ey=my-cy,d=ex*dx_+ey*dy_;if(d<.6||d>9||!L.los(p.x,p.y,mx,my,0))continue;
       const sx=W/2*(1+(ey*dx_-ex*dy_)/(d*K)),sy=(hor+PROJ*(pz-.3)/d)*H/RH;g.labels.push([sx,Math.max(22,sy),t(k),d])}
     return true}};
@@ -909,7 +969,7 @@ function bkArt(){if(BKART)return BKART;
     txt(g,done?"OPEN":"LOCKED",128,84,30,done?"#6dff8f":"#8fd0ff");txt(g,"> _",128,128,22,done?"#6dff8f":"#8fd0ff");plate(g,50,188,156,30,"#2c302e");for(let i=0;i<9;i++)rect_(g,"#c9c7ba",58+i*16,196,12,12);rect_(g,"#23221e",0,242,256,14);grime(g,256,256,409,.4)});
   const cache=new Map(),lazy=(k,f)=>{let v=cache.get(k);if(!v){v=f();cache.set(k,v)}return v};
   lazy("g00",()=>gate(false,false,false));lazy("g110",()=>gate(true,true,false));lazy("p000",()=>panel(false,false,false));lazy("s0",()=>socket(false));lazy("s1",()=>socket(true));
-  const front={"14:15":[1,0],"26:15":[-1,0],"16:26":[0,-1],"24:26":[0,-1]};
+  const front={"14:15":[1,0],"36:15":[-1,0],"16:32":[0,-1],"34:32":[0,-1]};
   const fmap=new Uint8Array(SZ*SZ);for(let y=0;y<SZ;y++)for(let x=0;x<SZ;x++){const h=(x*7+y*13+x*y)%17;fmap[y*SZ+x]=h===3?1:h===8?2:(x<14?3:0)}
   for(let x=19;x<=21;x++)fmap[15*SZ+x]=4;fmap[20*SZ+20]=2;
 
@@ -1499,7 +1559,7 @@ class Game{
       if(++this.wrong>=3){this.wrong=0;this.noise(gc[0],gc[1],0,99);void 0}}}
   kp(c){if(c==="<")this.pad=this.pad.slice(0,-1);else if(c==="X")this.close();else if(this.pad.length<4){this.pad+=c;this.pad_msg="";if(this.pad.length===4)this.submit()}}
   blocked(x,y){if(DBG.f(this,"noclip"))return DBG.oob(x,y);const L=this.level,f=this.player.floor,r=.22;for(const ox of[-r,r])for(const oy of[-r,r])if(L.solid(x+ox,y+oy,f))return true;
-    for(const n of L.floors[f].stands)if(hyp(x-n.x,y-n.y)<.55)return true;return hyp(x-L.stairs.x,y-L.stairs.y)<.5}
+    for(const n of L.floors[f].stands)if(hyp(x-n.x,y-n.y)<.55)return true;if(L.debris)for(const n of L.debris)if(n.block&&hyp(x-n.x,y-n.y)<.4)return true;return hyp(x-L.stairs.x,y-L.stairs.y)<.5}
   update_player(dt){const p=this.player,tc=TOUCH?this.touch:null;
     let turn=mouseTurn(dt)*.0024*SET.sens+((keys.has("ArrowRight")?1:0)-(keys.has("ArrowLeft")?1:0))*2*dt;mouseDX=0;if(tc)turn+=tc.pop()*.005*SET.sens;
     p.hide_cd=Math.max(0,p.hide_cd-dt);p.dash_cd=Math.max(0,p.dash_cd-dt);if(p.z>0||p.vz>0){p.vz-=7*dt;p.z+=p.vz*dt;if(p.z<=0){p.z=0;p.vz=0}}
@@ -1532,6 +1592,7 @@ class Game{
     if(!inPipes){if(MIC.on)MIC.stop();if(this.micbox){this.micbox.remove();this.micbox=null}}}
   act(a){if(a==="resume")this.pause(false);else if(a==="restart")this.new_game();else if(a==="menu")this.exit="menu"}
   key(e){const c=e.code,m=this.mode;if(c==="F11"){fs();return}
+    if(m==="cine"){if(c==="KeyE"||c==="Space"||c==="Escape"||c==="Enter")CINE.skip(this);return}
     if(this.stage==="bunker"&&m==="play"){if(c==="KeyC"){const p=this.player;if(!p.hidden)p.crouch=!p.crouch;return}if(!["KeyE","KeyF","Escape"].includes(c))return}
     if(m==="play"||m==="final"){if(c==="Space")this.jump();else if(c==="ShiftLeft"||c==="ShiftRight")this.dash();if(c==="KeyE")this.do_interact();else if(c==="KeyF")this.toggle_torch();else if(c==="KeyG")this.use("cracker");else if(c==="KeyQ")this.use_sel();else if(c==="KeyZ")this.cycle();else if(c==="KeyM")this.mark();else if(/^Digit[1-5]$/.test(c))this.selSlot(+c.slice(-1)-1);else if(/^Numpad[1-4]$/.test(c))this.say(+c.slice(-1)-1);else if(c==="Escape")this.pause(true)}
     else if(m==="pause"){if(c==="Escape")this.pause(false);else if(c==="KeyQ")this.exit="menu"}
@@ -1543,6 +1604,7 @@ class Game{
     else if(m==="over"){if(c==="Enter")this.new_game();else if(c==="Escape")this.exit="menu"}
     else if(m==="win"&&(c==="Enter"||c==="Escape"))this.exit="menu"}
   tap(p){const m=this.mode;
+    if(m==="cine"){CINE.skip(this);return}
     if(m==="play"||m==="final"||m==="lift")lock();
     else if(m==="spec"){if(!this.spec){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}else this.specI++}
     else if(m==="pause"||m==="over"||m==="win"){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}
@@ -1916,10 +1978,10 @@ class Game{
       if(id==="living"){const st=b.rooms[id].floors[0].stands.filter(o=>o.y<b.rooms[id].start[1]-3),o=pick(st);o.drawers[ri(0,1)]=["key",""];LIV.setup(b);b.rooms[id].gone=b.liv.gone}else if(id==="store")STORE.setup(b,b.rooms[id]);else if(id==="lab")LAB.setup(b)}
     this.level=b.rooms[id];this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;this.level.items=[];if(id==="living")LIV.enter(this);else if(id==="store")STORE.enter(this);else if(id==="lab")LAB.enter(this);blip("door_open",1,0);}
   bk_leave_room(){const b=this.bk,id=this.level.kind;this.level=b.hub;this.reset_player(true);
-    Object.assign(this.player,id==="store"?{x:15.6,y:23.5,angle:0}:id==="lab"?{x:24.6,y:17.5,angle:Math.PI}:{x:22.5,y:24.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;blip("door_close",1,0)}
-  bk_leave_pipes(){const b=this.bk,p=this.player;MIC.stop();this.level=b.hub;this.reset_player(true);Object.assign(p,{x:18.5,y:24.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;
+    Object.assign(this.player,id==="store"?{x:15.6,y:23.5,angle:0}:id==="lab"?{x:34.6,y:18.5,angle:Math.PI}:{x:29.5,y:30.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;blip("door_close",1,0)}
+  bk_leave_pipes(){const b=this.bk,p=this.player;MIC.stop();this.level=b.hub;this.reset_player(true);Object.assign(p,{x:21.5,y:30.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;
     if(b.pressure){b.step=5;blip("door_close",1,0);this.level.jerk=.6}}
-  bk_respawn(){this.reset_player(true);this.hold=0;this.interact=null;this.mode="play";this.fade=1;if(this.level.pipes){this.bk.work=0;MOB.spawn(this)}else if(this.level.kind==="living")LIV.enter(this);else if(this.level.kind==="lab")LAB.enter(this)}
+  bk_respawn(){if(this.bk.fin){CINE.chase(this,true);return}this.reset_player(true);this.hold=0;this.interact=null;this.mode="play";this.fade=1;if(this.level.pipes){this.bk.work=0;MOB.spawn(this)}else if(this.level.kind==="living")LIV.enter(this);else if(this.level.kind==="lab")LAB.enter(this)}
   bk_move(dt,shift){const p=this.player;p.cr=cl((p.cr||0)+(p.crouch&&!p.hidden?1:-1)*dt/.15,0,1);
     const run=shift&&!this.bk.has&&!p.exhausted&&p.stamina>0&&p.moving&&!p.hidden;
     p.noise=p.hidden||!p.moving?0:p.crouch?(run?.3:.08):run?1:.55;return run}
@@ -1928,8 +1990,8 @@ class Game{
     ctx.fillStyle="#1e1e1e";ctx.fillRect(30,H-14,180,4);ctx.fillStyle="#bbb";ctx.fillRect(30,H-14,180*p.charge,4);
     const P=this.level.pipes,K=this.level.kind,done=b.valves.filter(v=>v>=PIPE.need).length;
     const S=K==="store"?b.st:null,ms=S?S.marks.filter(m=>m.seen).length:0;
-    const Q=K==="lab"?b.lab:null;
-    const obj=[Q?t(Q.done?"bk.obj.leave":b.card?"bk.obj.term":"bk.obj.card"):S?(!S.built?(S.have.size<3?t("bk.obj.uv",{n:S.have.size}):t("bk.obj.bench")):ms<2?t("bk.obj.marks",{n:ms}):t(b.card?"bk.obj.leave":"bk.obj.card")):K==="living"?t(b.skey?"bk.obj.leave":"bk.obj.key"):P?(b.pressure?t("bk.obj.back"):done<3?t("bk.obj.valves",{n:done}):t("bk.obj.pump")):t(b.has?"bk.obj.insert":b.step>=6?"bk.obj.go":b.step===5?(b.card?(b.lab&&b.lab.done?"bk.obj.open":"bk.obj.lab"):b.skey?"bk.obj.store":"bk.obj.living"):"bk.obj"+b.step)];if(b.has)obj.push(t("bk.obj.carry"));if(S&&!b.card&&!(S.built&&ms===2))obj.push(t("bk.obj.card"));
+    const Q=K==="lab"?b.lab:null,Z=!P&&!K&&b.fin;
+    const obj=[Z?(Z.open?t("bk.obj.run"):t("bk.obj.gate",{n:Math.ceil(Z.left)})):Q?t(Q.done?"bk.obj.leave":b.card?"bk.obj.term":"bk.obj.card"):S?(!S.built?(S.have.size<3?t("bk.obj.uv",{n:S.have.size}):t("bk.obj.bench")):ms<2?t("bk.obj.marks",{n:ms}):t(b.card?"bk.obj.leave":"bk.obj.card")):K==="living"?t(b.skey?"bk.obj.leave":"bk.obj.key"):P?(b.pressure?t("bk.obj.back"):done<3?t("bk.obj.valves",{n:done}):t("bk.obj.pump")):t(b.has?"bk.obj.insert":b.step>=6?"bk.obj.go":b.step===5?(b.card?(b.lab&&b.lab.done?"bk.obj.open":"bk.obj.lab"):b.skey?"bk.obj.store":"bk.obj.living"):"bk.obj"+b.step)];if(b.has)obj.push(t("bk.obj.carry"));if(S&&!b.card&&!(S.built&&ms===2))obj.push(t("bk.obj.card"));
     if(S&&this.uv){ctx.fillStyle="rgba(110,50,230,.14)";ctx.fillRect(0,0,W,H);ctx.save();ctx.shadowColor="#8a3cff";ctx.shadowBlur=28;for(const m of this.uv)T(m.text,F(m.size,1),m.x,m.y-m.size/2,"#e2c8ff",1,m.al);ctx.restore()}
     if(Q)obj.push(t("bk.obj.records",{n:Q.read.size}));
     if(K==="living")obj.push(t("bk.obj.diaries",{n:b.liv.read.size}));if(p.crouch)obj.push(t("bk.crouch"));
@@ -2038,10 +2100,10 @@ class Game{
       const[wu,hu,sp]=DECAL[k]||(k==="stand"?[.5,.36,SPR_STAND]:k==="stairs"?[.62,.92,SPR_STAIRS[p.floor]]:k==="ply"?[.4,.84,SKINS[o.k]||SPR_PLY]:[SPR_MONS[o.type].wu,SPR_MONS[o.type].hu,SPR_MONS[o.type]]);
       let sw=Math.floor(PROJ*wu/d),sh=Math.floor(PROJ*hu/d);if(k==="mark"){sw=Math.max(sw,6);sh=Math.max(sh,12)}
       if(sw<1||sh<1||sh>900)continue;
-      const fy0=hor+Math.floor(PROJ*(.5+pz)/d),bot=k==="hand"?Math.min(RH,fy0)+Math.floor(sh*(1-o.z)):hor+Math.floor(PROJ*(.5+pz-(k==="ply"?o.z:0))/d),yc=k==="hand"?Math.min(RH,fy0):RH,top=bot-sh,x0=Math.floor(scx-sw/2),c0=Math.max(0,x0),c1=Math.min(RW,x0+sw);if(c0>=c1)continue;
+      const fy0=hor+Math.floor(PROJ*(.5+pz)/d),bot=k==="hand"?Math.min(RH,fy0)+Math.floor(sh*(1-o.z)):hor+Math.floor(PROJ*(.5+pz-(o.z||0))/d),yc=k==="hand"?Math.min(RH,fy0):RH,top=bot-sh,x0=Math.floor(scx-sw/2),c0=Math.max(0,x0),c1=Math.min(RW,x0+sw);if(c0>=c1)continue;
       if((k==="mon"||k==="ghost")&&sp.ey&&!(o.freeze>0)&&!(o.stun>0)&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])eyes.push([scx,top+sh*sp.ey,sw,sh,d]);
       let br=k==="mon"||k==="ghost"?1:Math.floor(255*Math.pow(Math.max(0,1-d/R),1.25)*.9)/255;if(k==="trap")br*=.5;if(k==="mark"){if(scx>=0&&scx<RW)this.labels.push([scx*W/RW,Math.max(22,top*H/RH-12),"#"+o.n,Math.min(d,6)]);mks.push([sp,x0,c0,c1,top,sw,sh]);continue}
-      if(L.dark>0)br*=.2;if(k==="locust")br*=p.torch?1:.55;else if(L.kind==="lab"&&k!=="lure1")br*=p.torch?1:.5;if(L.kind==="store")br*=k==="wraith"?.8:p.torch?1:.35;if(o.n&&(k==="bed"||k==="bedd")&&d<7&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])this.labels.push([scx*W/RW,Math.max(22,top*H/RH-40),"№ "+o.n,d]);
+      if(L.dark>0)br*=.2;if(L.debris||L.cine)br=Math.min(1,br*1.6+.15);if(!L.cine&&k==="locust")br*=p.torch?1:.55;else if(!L.cine&&L.kind==="lab"&&k!=="lure1")br*=p.torch?1:.5;if(!L.cine&&L.kind==="store")br*=k==="wraith"?.8:p.torch?1:.35;if(o.n&&(k==="bed"||k==="bedd")&&d<7&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])this.labels.push([scx*W/RW,Math.max(22,top*H/RH-40),"№ "+o.n,d]);
       if(k==="ply"){if(o.torch)br=Math.max(br,.75*Math.max(0,1-d/12));br=Math.min(1,br+.1);if(scx>=0&&scx<RW&&d<zb[Math.floor(scx)]&&d<13)this.labels.push([scx*W/RW,top*H/RH-14,o.n,d])}
       for(let c=c0;c<c1;c++){if(d>=zb[c])continue;const u=Math.floor((c-x0)*sp.w/sw);
         for(let y=Math.max(0,top);y<Math.min(yc,top+sh);y++){const i=Math.floor((y-top)*sp.h/sh)*sp.w+u,a=sp.al[i];if(!a)continue;const v=sp.gy[i]*br,j=y*RW+c;buf[j]=a===255?v:buf[j]*(1-a/255)+v*a/255;if(cc)pcol(j,a,sp,i)}}}
@@ -2129,7 +2191,7 @@ class Game{
         T(t("win.time",{t:String(mi).padStart(2,"0")+":"+String(s).padStart(2,"0")}),F(32,1),W/2,H/2+40,"#bebebe",1);T(t("win.lives",{n:this.lives}),F(32,1),W/2,H/2+88,"#bebebe",1);
         if(!TOUCH)T(t("win.menu"),F(32,1),W/2,H/2+136,"#bebebe",1)}
       this.btns().forEach(([l,,r])=>this.btn(l,r));return}
-    this.render_world();ctx.imageSmoothingEnabled=false;ctx.drawImage(world,0,0,W,H);ctx.imageSmoothingEnabled=true;this.draw_labels();this.draw_prox();
+    this.render_world();ctx.imageSmoothingEnabled=false;ctx.drawImage(world,0,0,W,H);ctx.imageSmoothingEnabled=true;if(m==="cine"){CINE.draw(this);return}this.draw_labels();this.draw_prox();
     if(this.flash_t>0){ctx.fillStyle=`rgba(255,255,255,${Math.min(1,this.flash_t*3)})`;ctx.fillRect(0,0,W,H)}
     if(this.siren_on||this.lift_on||(this.fin&&m==="final"&&!this.fin.music)){ctx.fillStyle=`rgba(200,0,0,${.1+.12*Math.max(0,Math.sin(this.t*7))})`;ctx.fillRect(0,0,W,H)}
     if(this.fade>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,this.fade)})`;ctx.fillRect(0,0,W,H)}
