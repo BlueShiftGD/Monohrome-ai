@@ -298,14 +298,18 @@ function syncPublic() {
   const m = NET.meta || { mode: "normal", max: 4, status: "lobby" };
   if (m.status !== "lobby") { unlistPublic(); return; }
   const md = metaDiff(m);
-  const data = { host: NET.nick || "?", hostUid: chatUid, mode: legacyMode(md.diff, md.speed), diff: md.diff, players: roster.size || 1, max: m.max };
+  const data = { host: NET.nick || "?", hostUid: chatUid, mode: legacyMode(md.diff, md.speed), diff: md.diff, players: roster.size || 1, max: m.max, cond: metaCond(m) };
   const j = JSON.stringify(data);
   if (pubRef && j === pubLast) return;
   pubLast = j;
   if (!pubRef) {
     const r = pubRef = ref(dbChat, "public_lobbies/" + NET.room);
-    onDisconnect(r).remove().then(() => set(r, data)).catch(e => console.warn("public lobby", e));
-  } else update(pubRef, { mode: data.mode, diff: data.diff, players: data.players, max: data.max }).catch(() => {});
+    const { cond, ...base } = data;
+    onDisconnect(r).remove().then(() => set(r, data).catch(() => set(r, base))).catch(e => console.warn("public lobby", e));
+  } else {
+    const base = { mode: data.mode, diff: data.diff, players: data.players, max: data.max }, r = pubRef;
+    update(r, { ...base, cond: data.cond }).catch(() => update(r, base).catch(() => {}));
+  }
 }
 async function unlistPublic() {
   const r = pubRef; pubRef = null; pubLast = "";
@@ -323,13 +327,14 @@ function renderPublic() {
   const ul = $("pub-list"); if (!ul) return;
   ul.textContent = "";
   const rows = Object.entries(pubData).map(([code, v]) => v && ({
-    code, host: cleanLong(v.host, 20) || "?", mode: MODES.includes(v.mode) ? v.mode : "normal", diff: DIFFS.includes(v.diff) ? v.diff : (v.mode === "nightmare" ? "nightmare" : "normal"), players: +v.players || 0, max: +v.max || 0
+    code, host: cleanLong(v.host, 20) || "?", mode: MODES.includes(v.mode) ? v.mode : "normal", diff: DIFFS.includes(v.diff) ? v.diff : (v.mode === "nightmare" ? "nightmare" : "normal"), players: +v.players || 0, max: +v.max || 0, cond: metaCond(v)
   })).filter(r => r && /^[A-Z0-9]{4,6}$/.test(r.code) && r.players > 0);
   showEl("pub-empty", !rows.length);
+  const conds = (window.WN && WN.conds) ? WN.conds() : [];
   rows.forEach(r => {
     const li = document.createElement("li"), full = r.max > 0 && r.players >= r.max;
     const sp = document.createElement("span"); sp.className = "pub-t";
-    sp.textContent = r.host + " · " + t("diff." + r.diff) + (r.mode === "speed" ? " · " + t("diff.speed") : "") + " · " + r.players + (r.max ? "/" + r.max : "");
+    sp.textContent = r.host + " · " + t("diff." + r.diff) + (r.mode === "speed" ? " · " + t("diff.speed") : "") + (r.cond !== "normal" && conds.find(c => c.id === r.cond) ? " · " + t(conds.find(c => c.id === r.cond).nameKey) : "") + " · " + r.players + (r.max ? "/" + r.max : "");
     const b = document.createElement("button"); b.type = "button"; b.className = "pub-join";
     b.textContent = full ? t("pub.full") : t("pub.join"); b.disabled = full;
     b.onclick = () => run(() => NET.join(($("nick") || {}).value, r.code));

@@ -205,7 +205,7 @@ function icon(k,x,y,s){if(itemImg(k,x,y,s*1.35))return;const u=s/2;ctx.save();ct
 const AC=window.AudioContext||window.webkitAudioContext;let ac;try{ac=new AC()}catch(e){}
 const master=ac&&ac.createGain(),sfxB=ac&&ac.createGain(),musB=ac&&ac.createGain();if(ac){sfxB.connect(master);musB.connect(master);master.connect(ac.destination)}
 const SND={};
-["lamp","running","monster","scream","boiled","locust","scream_boiled","scream_locust","menu_music","sfx_dash","sfx_boom","sfx_open","sfx_step","sfx_mark","sfx_pickup","sfx_door_open","sfx_door_close","sfx_drawer","sfx_trap","sfx_glass","sfx_win","sfx_click","sfx_siren","sfx_lift","sfx_hide","sfx_pulse","m4_click","m4_breath","m4_growl","m4_step","m4_scream","voice_help","voice_alive","voice_cry","final","pa_spawn","pa_cable","pa_gate","pa_lift"].forEach(async n=>{for(const x of[".mp3",".ogg",".wav"])try{
+["lamp","running","monster","scream","boiled","locust","scream_boiled","scream_locust","menu_music","sfx_dash","sfx_boom","sfx_open","sfx_step","sfx_mark","sfx_pickup","sfx_door_open","sfx_door_close","sfx_drawer","sfx_trap","sfx_glass","sfx_win","sfx_click","sfx_siren","sfx_lift","sfx_hide","sfx_pulse","m4_click","m4_breath","m4_growl","m4_step","m4_scream","voice_help","voice_alive","voice_cry","final","pa_spawn","pa_cable","pa_gate","pa_lift","b_wheel","b_valve","b_pump","b_lever","b_door","b_step","b_locust_step","b_locust_cry","b_search","b_pickup","b_scare","b_page","b_lamp","b_keys","b_gate","b_crash","b_scrape"].forEach(async n=>{for(const x of[".mp3",".ogg",".wav"])try{
   const r=await fetch(n+x);if(!r.ok)continue;SND[n]=await ac.decodeAudioData(await r.arrayBuffer());return}catch(e){}});
 class Ch{
   constructor(){this.src=null;this.l=1;this.r=1}
@@ -224,8 +224,8 @@ const SIRS=[];
 function stopSiren(){while(SIRS.length){const s=SIRS.pop();try{s.stop();s.disconnect()}catch(e){}}}
 function playPan(buf,v,pan){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buf;g.gain.value=v;s.connect(g);
   if(ac.createStereoPanner){const pn=ac.createStereoPanner();pn.pan.value=cl(pan||0,-1,1);g.connect(pn);pn.connect(sfxB)}else g.connect(sfxB);s.start();return s}
-function blip(kind,vol,pan){if(!ac||ac.state!=="running"||!(vol>.01))return;if(kind==="trap"&&vol>=1)vib([120,50,120]);else if(kind==="boom"&&vol>.5)vib(140);if(kind==="siren"&&typeof game!=="undefined"&&game&&game.fin&&game.fin.music)return;
-  const sm=SND["sfx_"+kind];if(sm){const s=playPan(sm,Math.min(1.5,vol),pan);if(kind==="siren"){SIRS.push(s);s.onended=()=>{const i=SIRS.indexOf(s);if(i>=0)SIRS.splice(i,1)}}return}kind=SYN[kind]||kind;const dur=kind==="dash"||kind==="boom"?.4:kind==="open"?.12:.09,n=Math.floor(ac.sampleRate*dur),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
+function blip(kind,vol,pan,alt){if(!ac||ac.state!=="running"||!(vol>.01))return;if(kind==="trap"&&vol>=1)vib([120,50,120]);else if(kind==="boom"&&vol>.5)vib(140);if(kind==="siren"&&typeof game!=="undefined"&&game&&game.fin&&game.fin.music)return;
+  if(alt&&alt[0]==="-"){if(SND[alt.slice(1)])return;alt=0}const sm=alt&&SND[alt]||SND["sfx_"+kind];if(sm){const s=playPan(sm,Math.min(1.5,vol),pan);if(kind==="siren"){SIRS.push(s);s.onended=()=>{const i=SIRS.indexOf(s);if(i>=0)SIRS.splice(i,1)}}return}kind=SYN[kind]||kind;const dur=kind==="dash"||kind==="boom"?.4:kind==="open"?.12:.09,n=Math.floor(ac.sampleRate*dur),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
   for(let i=0;i<n;i++){const e=1-i/n;d[i]=(Math.random()*2-1)*e*e}
   const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime;s.buffer=b;
   if(kind==="dash"){f.type="bandpass";f.Q.value=1.2;f.frequency.setValueAtTime(500,t);f.frequency.exponentialRampToValueAtTime(3000,t+dur)}else{f.type="lowpass";f.frequency.value=kind==="open"?2600:kind==="boom"?900:380}
@@ -408,13 +408,15 @@ const PIPES={
     MIC.update(dt);
     let working=false;
     if(it&&held&&it.k==="bk.valve"&&b.valves[it.i]<PIPE.need){working=true;b.valves[it.i]=Math.min(PIPE.need,b.valves[it.i]+dt);g.hold=2*b.valves[it.i]/PIPE.need;
-      if(b.valves[it.i]>=PIPE.need){blip("boom",.5,0);g.notify(t("bk.n.valve"),2.5);L.pon.add("v"+it.i);g.hold=0}}
+      if(b.valves[it.i]>=PIPE.need){blip("boom",.5,0,"b_valve");g.notify(t("bk.n.valve"),2.5);L.pon.add("v"+it.i);g.hold=0}}
     else if(it&&held&&it.k==="bk.pump"&&!b.pressure&&b.valves.every(v=>v>=PIPE.need)){working=true;b.pumpT+=dt;g.hold=b.pumpT/2;
-      if(b.pumpT>=4){b.pressure=true;g.hold=0;L.jerk=1.5;blip("boom",.9,0);blip("lift",1,0);vib([200,80,200,80,400]);g.notify(t("bk.n.pressure"),4);MOB.spawn(g);b.grace=2.5;b.ping=2.5}}
+      if(b.pumpT>=4){b.pressure=true;g.hold=0;L.jerk=1.5;blip("boom",.9,0,"b_pump");blip("lift",1,0,"-b_pump");vib([200,80,200,80,400]);g.notify(t("bk.n.pressure"),4);MOB.spawn(g);b.grace=2.5;b.ping=2.5}}
     else g.hold=0;
-    if(working){const was=b.work;b.work+=dt;b.creak-=dt;if(b.creak<=0){b.creak=.45;blip("drawer",.45,0)}
-      if(Math.floor(b.work/PIPE.burst)>Math.floor(was/PIPE.burst))MOB.hear(g,p.x,p.y)}
+    if(working){const was=b.work;b.work+=dt;b.creak-=dt;if(b.creak<=0){b.creak=.45;blip("drawer",.45,0,it.k==="bk.pump"?"b_pump":"b_valve")}
+      if(Math.floor(b.work/PIPE.burst)>Math.floor(was/PIPE.burst))MOB.hear(g,p.x,p.y);
+      const near=b.work%PIPE.burst>PIPE.burst*.45;if(near&&!b.scrape&&SND.b_scrape&&ac.state==="running")b.scrape=playPan(SND.b_scrape,.9,0);else if(!near)b.scrape=null}
     else b.work=Math.max(0,Math.min(b.work,PIPE.burst*.99)-dt*1.3);
+    if(!working&&b.scrape){try{b.scrape.stop()}catch(e){}b.scrape=null}
     for(const j of L.jets){const q=(g.t+j.o)%6,on=q<3,d=hyp(p.x-j.p[0],p.y-j.p[1]);j.it.on=on;j.it.k="steam"+(Math.floor(g.t*9)&1);
       if(on&&!j.was&&SET.monSnd)g.snd3d("open",j.p[0],j.p[1],0,7,.35);j.was=on;
       if(on&&d<.6&&!p.crouch&&!p.hidden){if(!j.hit){j.hit=true;blip("boom",.35,0);g.shake=.3;MOB.hear(g,p.x,p.y)}}else j.hit=false}
@@ -567,14 +569,14 @@ const LIV={beds:[[4,1],[10,1],[2,5],[12,5],[4,6],[10,6]],
   seen(g,m){const p=g.player,L=g.level,dx=m.x-p.x,dy=m.y-p.y;return!p.hidden&&!(L.dark>0)&&hyp(dx,dy)<9&&Math.abs(angD(Math.atan2(dy,dx),p.angle))<Math.atan(K)+.06&&L.los(p.x,p.y,m.x,m.y,0)},
   update(g,dt){const p=g.player,L=g.level,b=g.bk,v=b.liv,m=v.mon;v.t+=dt;if(v.t>30)v.awake=true;
     L.dark=Math.max(0,(L.dark||0)-dt);
-    if(v.awake){const was=v.flk;v.flk-=dt;if(was>1.1&&v.flk<=1.1)blip("drawer",.9,0);if(v.flk<=0){v.flk=rnd(12,20);L.dark=1;blip("boom",.35,0)}}
+    if(v.awake){const was=v.flk;v.flk-=dt;if(was>1.1&&v.flk<=1.1)blip("drawer",.9,0,"b_lamp");if(v.flk<=0){v.flk=rnd(12,20);L.dark=1;blip("boom",.35,0,"-b_lamp")}}
     const home=this.pos(v.d1-1),seen=this.seen(g,m),dist=hyp(m.x-p.x,m.y-p.y);m.rest=Math.max(0,m.rest-dt);m.un=seen?0:m.un+dt;
-    if(!m.up){if(v.awake&&!m.rest&&!p.hidden&&m.un>BOIL.wake){m.up=true;m.un=0;m.path=[];g.snd3d("door_close",m.x,m.y,0,20,.9)}}
+    if(!m.up){if(v.awake&&!m.rest&&!p.hidden&&m.un>BOIL.wake){m.up=true;m.un=0;m.path=[];g.snd3d("door_close",m.x,m.y,0,20,.9,"b_door")}}
     else if(!seen&&(p.hidden||m.un>BOIL.turn)){const to=p.hidden?home:p;m.repath-=dt;
       if(m.repath<=0){m.repath=.35;m.path=L.path_to([Math.floor(m.x),Math.floor(m.y)],[Math.floor(to.x),Math.floor(to.y)],0)}
       while(m.path.length&&hyp(m.path[0][0]+.5-m.x,m.path[0][1]+.5-m.y)<.1)m.path.shift();
       const tx=m.path.length?m.path[0][0]+.5:to.x,ty=m.path.length?m.path[0][1]+.5:to.y,dx=tx-m.x,dy=ty-m.y,d=hyp(dx,dy),st=Math.min(d,BOIL.walk*dt);
-      if(d>.01){m.x+=dx/d*st;m.y+=dy/d*st;m.step-=st;if(m.step<=0){m.step=.7;g.snd3d("step",m.x,m.y,0,14,1.1)}}
+      if(d>.01){m.x+=dx/d*st;m.y+=dy/d*st;m.step-=st;if(m.step<=0){m.step=.7;g.snd3d("step",m.x,m.y,0,14,1.1,"b_step")}}
       if(p.hidden&&hyp(m.x-home.x,m.y-home.y)<.15)this.sleep(b,9)}
     if(v.mon.up&&!p.hidden&&!seen&&dist<BOIL.kill){g.kill({type:1});if(g.mode!=="play")return}
     this.draw(g)}};
@@ -596,22 +598,22 @@ const STORE={parts:["lamp","batt","filt"],
   draw(g){const st=g.bk.st,it=st.boxes.map(o=>({k:o.open?"boxo":"box",x:o.x,y:o.y,box:o}));it.push({k:"bench",x:st.bench.x,y:st.bench.y,bench:true});
     if(st.ghost)it.push({k:"wraith",x:st.ghost.x,y:st.ghost.y});g.level.items=it},
   scare(g,o){const p=g.player,L=g.level,st=g.bk.st,kind=st.fx++%3;
-    if(kind===0){g.snd3d("door_close",p.x-Math.cos(p.angle)*3,p.y-Math.sin(p.angle)*3,0,20,1.4);blip("boom",.5,0);L.jerk=.6;vib([200])}
+    if(kind===0){g.snd3d("door_close",p.x-Math.cos(p.angle)*3,p.y-Math.sin(p.angle)*3,0,20,1.4,"b_scare");blip("boom",.5,0,"-b_scare");L.jerk=.6;vib([200])}
     else if(kind===1){const c=shuf(L.cells.slice()).find(([x,y])=>{const d=hyp(x+.5-o.x,y+.5-o.y);return d>2.5&&d<8&&L.los(o.x,o.y,x+.5,y+.5,0)});
-      if(c){st.ghost={x:c[0]+.5,y:c[1]+.5,t:6,see:.55};blip("drawer",.4,0)}}
+      if(c){st.ghost={x:c[0]+.5,y:c[1]+.5,t:6,see:.55};blip("drawer",.4,0,"b_scare")}}
     else{st.knock=4;st.kt=.2;st.kp=pick(L.cells)}},
   update(g,dt){const p=g.player,L=g.level,b=g.bk,st=b.st,it=g.interact,held=PIPES.held(g);
     p.charge=st.built?1:Math.max(p.charge,.25);
-    if(it&&held&&it.k==="bk.case"&&!b.card){g.hold+=dt*2/3.5;b.creak-=dt;if(b.creak<=0){b.creak=.6;blip("drawer",.5,0)}
-      if(g.hold>=2){g.hold=0;b.card=true;blip("pickup",1,0);g.notify(t("bk.n.card"),4)}}
-    else if(it&&held&&it.k==="bk.box"&&!it.o.open){g.hold+=dt*2/1.8;b.creak-=dt;if(b.creak<=0){b.creak=.45;blip("drawer",.6,0)}
+    if(it&&held&&it.k==="bk.case"&&!b.card){g.hold+=dt*2/3.5;b.creak-=dt;if(b.creak<=0){b.creak=.6;blip("drawer",.5,0,"b_search")}
+      if(g.hold>=2){g.hold=0;b.card=true;blip("pickup",1,0,"b_pickup");g.notify(t("bk.n.card"),4)}}
+    else if(it&&held&&it.k==="bk.box"&&!it.o.open){g.hold+=dt*2/1.8;b.creak-=dt;if(b.creak<=0){b.creak=.45;blip("drawer",.6,0,"b_search")}
       if(g.hold>=2){g.hold=0;const o=it.o;o.open=true;g.interact=null;
-        if(o.loot){st.have.add(o.loot);blip("pickup",1,0);g.notify(t("bk.n.part."+o.loot),3.5)}else{g.notify(t("bk.n.empty"),2);this.scare(g,o)}}}
-    else if(it&&held&&it.k==="bk.bench"&&!st.built&&st.have.size===3){g.hold+=dt*2/3;b.creak-=dt;if(b.creak<=0){b.creak=.5;blip("drawer",.7,0)}
-      if(g.hold>=2){g.hold=0;st.built=true;p.charge=1;p.torch=true;blip("pickup",1,0);blip("lift",.6,0);g.notify(t("bk.n.uv"),6)}}
+        if(o.loot){st.have.add(o.loot);blip("pickup",1,0,"b_pickup");g.notify(t("bk.n.part."+o.loot),3.5)}else{g.notify(t("bk.n.empty"),2);this.scare(g,o)}}}
+    else if(it&&held&&it.k==="bk.bench"&&!st.built&&st.have.size===3){g.hold+=dt*2/3;b.creak-=dt;if(b.creak<=0){b.creak=.5;blip("drawer",.7,0,"b_search")}
+      if(g.hold>=2){g.hold=0;st.built=true;p.charge=1;p.torch=true;blip("pickup",1,0,"b_pickup");blip("lift",.6,0,"-b_pickup");g.notify(t("bk.n.uv"),6)}}
     else g.hold=0;
     if(st.ghost){const h=st.ghost,dx=h.x-p.x,dy=h.y-p.y;h.t-=dt;if(Math.abs(angD(Math.atan2(dy,dx),p.angle))<Math.atan(K))h.see-=dt;if(h.t<=0||h.see<=0||hyp(dx,dy)<1.5)st.ghost=null}
-    if(st.knock>0){st.kt-=dt;if(st.kt<=0){st.kt=.45;st.knock--;g.snd3d("step",st.kp[0]+.5,st.kp[1]+.5,0,30,1.3)}}
+    if(st.knock>0){st.kt-=dt;if(st.kt<=0){st.kt=.45;st.knock--;g.snd3d("step",st.kp[0]+.5,st.kp[1]+.5,0,30,1.3,"b_scare")}}
     b.amb-=dt;if(b.amb<=0){b.amb=rnd(9,18);const c=PIPES.far(g,4);g.snd3d(pick(["step","drawer","door_close","open"]),c[0]+.5,c[1]+.5,0,20,.8)}
     this.draw(g)},
   look(g){const p=g.player,L=g.level,st=g.bk.st;let best=null,bd=1.4;
@@ -633,8 +635,8 @@ const LAB={recs:[[3,9],[11,9],[7,5]],lures:[[1,3],[13,3]],
   update(g,dt){const p=g.player,L=g.level,b=g.bk,v=b.lab,m=v.mon,it=g.interact;
     for(const l of v.lure){l.on=Math.max(0,l.on-dt);l.cd=Math.max(0,l.cd-dt)}
     let typing=false;
-    if(it&&it.k==="bk.term"&&!v.done&&b.card&&PIPES.held(g)){typing=true;v.prog+=dt;g.hold=2*Math.min(1,v.prog/LOC.need);b.creak-=dt;if(b.creak<=0){b.creak=.35;blip("drawer",.4,0)}
-      if(v.prog>=LOC.need){v.done=true;g.hold=0;blip("open",1,0);blip("lift",.8,0);g.notify(t("bk.n.unlock"),5)}}else g.hold=0;
+    if(it&&it.k==="bk.term"&&!v.done&&b.card&&PIPES.held(g)){typing=true;v.prog+=dt;g.hold=2*Math.min(1,v.prog/LOC.need);b.creak-=dt;if(b.creak<=0){b.creak=.35;blip("drawer",.4,0,"b_keys")}
+      if(v.prog>=LOC.need){v.done=true;g.hold=0;blip("open",1,0,"b_door");blip("lift",.8,0,"-b_door");g.notify(t("bk.n.unlock"),5)}}else g.hold=0;
     m.rest=Math.max(0,m.rest-dt);
     const d=hyp(m.x-p.x,m.y-p.y),lit=v.lure.find(l=>l.on>0),torch=p.torch&&!p.hidden&&(d<4||d<9&&L.los(p.x,p.y,m.x,m.y,0)),
         run=p.sprinting&&!p.hidden&&d<4.5;
@@ -644,13 +646,13 @@ const LAB={recs:[[3,9],[11,9],[7,5]],lures:[[1,3],[13,3]],
     else if(run){m.goal=[p.x,p.y];speed=LOC.hunt;hunt=true}
     else if(typing){m.goal=[p.x,p.y];speed=LOC.term;hunt=true}
     else if(!m.goal||hyp(m.x-m.goal[0],m.y-m.goal[1])<.3){const c=PIPES.far(g,3);m.goal=[c[0]+.5,c[1]+.5]}
-    if(hunt&&!m.hunt){g.snd3d("dash",m.x,m.y,0,24,1.3);m.repath=0}m.hunt=hunt;
+    if(hunt&&!m.hunt){g.snd3d("dash",m.x,m.y,0,24,1.3,"b_locust_cry");m.repath=0}m.hunt=hunt;
     if(!m.rest){m.repath-=dt;const gx=m.goal[0],gy=m.goal[1];
       if(m.repath<=0){m.repath=.3;m.path=L.path_to([Math.floor(m.x),Math.floor(m.y)],[Math.floor(gx),Math.floor(gy)],0)}
       while(m.path.length&&hyp(m.path[0][0]+.5-m.x,m.path[0][1]+.5-m.y)<.1)m.path.shift();
       const tx=m.path.length?m.path[0][0]+.5:gx,ty=m.path.length?m.path[0][1]+.5:gy,dx=tx-m.x,dy=ty-m.y,len=hyp(dx,dy),st=Math.min(len,speed*dt);
-      if(len>.01){m.x+=dx/len*st;m.y+=dy/len*st;m.step-=st;if(m.step<=0){m.step=.6;g.snd3d("step",m.x,m.y,0,14,hunt?1.3:.8)}}}
-    m.cry-=dt;if(m.cry<=0){m.cry=rnd(4,8);g.snd3d("dash",m.x,m.y,0,18,.5)}
+      if(len>.01){m.x+=dx/len*st;m.y+=dy/len*st;m.step-=st;if(m.step<=0){m.step=.6;g.snd3d("step",m.x,m.y,0,14,hunt?1.3:.8,"b_locust_step")}}}
+    m.cry-=dt;if(m.cry<=0){m.cry=rnd(4,8);g.snd3d("dash",m.x,m.y,0,18,.5,"b_locust_cry")}
     if(!m.rest&&!p.hidden&&hyp(m.x-p.x,m.y-p.y)<LOC.kill){g.kill({type:2});if(g.mode!=="play")return}
     this.draw(g)},
   look(g){const p=g.player,L=g.level,v=g.bk.lab;
@@ -660,7 +662,7 @@ const LAB={recs:[[3,9],[11,9],[7,5]],lures:[[1,3],[13,3]],
     return dist<1.6&&w===8?{k:"bk.term",tip:v.done?"bk.tip.done":g.bk.card?"bk.tip.term":"bk.tip.look"}:null},
   use(g,it){const b=g.bk,v=b.lab;
     if(it.k==="bk.rec"){v.read.add(it.o.i);g.readNote("bk.note.rec"+(it.o.i+1))}
-    else if(it.k==="bk.lure"){const l=it.o;if(!l.on&&!l.cd){l.on=LOC.lure;l.cd=LOC.cool;v.mon.repath=0;blip("open",.7,0)}}
+    else if(it.k==="bk.lure"){const l=it.o;if(!l.on&&!l.cd){l.on=LOC.lure;l.cd=LOC.cool;v.mon.repath=0;blip("open",.7,0,"b_lamp")}}
     else if(it.k==="bk.term"){if(!v.done&&!b.card)g.notify(t("bk.n.needcard"),3)}
     else return false;
     return true}};
@@ -669,8 +671,8 @@ const ROOM={
   update(g,dt){const p=g.player,L=g.level,b=g.bk;
     if(L.kind==="lab"){LAB.update(g,dt);return}
     if(L.kind==="store"){STORE.update(g,dt);return}
-    if(g.interact&&g.interact.k==="bk.case"&&PIPES.held(g)&&!b.card){g.hold+=dt*2/3.5;b.creak-=dt;if(b.creak<=0){b.creak=.6;blip("drawer",.5,0)}
-      if(g.hold>=2){g.hold=0;b.card=true;blip("pickup",1,0);g.notify(t("bk.n.card"),4)}}else g.hold=0;
+    if(g.interact&&g.interact.k==="bk.case"&&PIPES.held(g)&&!b.card){g.hold+=dt*2/3.5;b.creak-=dt;if(b.creak<=0){b.creak=.6;blip("drawer",.5,0,"b_search")}
+      if(g.hold>=2){g.hold=0;b.card=true;blip("pickup",1,0,"b_pickup");g.notify(t("bk.n.card"),4)}}else g.hold=0;
     if(L.kind==="living"){LIV.update(g,dt);return}
     b.amb-=dt;if(b.amb<=0){b.amb=rnd(9,18);const c=PIPES.far(g,4);g.snd3d(pick(["step","drawer","door_close","open"]),c[0]+.5,c[1]+.5,0,20,.8)}},
   look(g){const p=g.player,L=g.level,b=g.bk;if(L.kind==="store"){const r=STORE.look(g);if(r)return r}
@@ -703,8 +705,8 @@ const CINE={len:3.4,
       c.mons=[{k:"boil",x:29.5,y:31,tx:28,ty:21},{k:"m4",x:21.5,y:31,tx:22,ty:20.5},{k:"locust",x:35,y:22,tx:26,ty:22}]}
     else{const L=makeRoom(S.id,g.D);L.cine=true;L.gone=b.liv?b.liv.gone:[];L.floors[0].stands=[];g.level=L;
       c.props=S.props.map((k,i)=>({k,x:16.2+i*(7.6/(S.props.length-1)),y:S.from[1]+(i%2?.22:-.22),z:0,vx:0,vy:0,vz:0,hit:false}));c.mons=[{k:S.mon,x:S.from[0],y:S.from[1]}]}
-    g.reset_player(true);Object.assign(p,{x:S.cam[0],y:S.cam[1],angle:S.cam[2],cam:[S.cam[0],S.cam[1]],torch:true,charge:1,floor:0,z:0,cr:0});g.level.items=[];g.fade=.6;blip("boom",.9,0);vib([120])},
-  crash(g,x,y){g.level.jerk=.45;g.snd3d(pick(["door_close","boom","drawer"]),x,y,0,30,1.3)},
+    g.reset_player(true);Object.assign(p,{x:S.cam[0],y:S.cam[1],angle:S.cam[2],cam:[S.cam[0],S.cam[1]],torch:true,charge:1,floor:0,z:0,cr:0});g.level.items=[];g.fade=.6;blip("boom",.9,0,"b_crash");vib([120])},
+  crash(g,x,y){g.level.jerk=.45;g.snd3d(pick(["door_close","boom","drawer"]),x,y,0,30,1.3,"b_crash")},
   update(g,dt){const c=g.bk.cine,S=this.scenes[c.i],p=g.player,L=g.level;c.t+=dt;g.fade=Math.max(0,g.fade-dt*2);L.jerk=Math.max(0,L.jerk-dt);p.cam=[p.x,p.y];BUNK.light(g);const anim=Math.floor(c.t*8)%4;
     if(S.id==="hall"){for(const m of c.mons){const d=hyp(m.tx-m.x,m.ty-m.y),st=Math.min(d,3*dt);if(d>.05){m.x+=(m.tx-m.x)/d*st;m.y+=(m.ty-m.y)/d*st}}
       for(const o of c.props){if(o.wait>0){o.wait-=dt;continue}if(o.age>=o.T)continue;o.age=Math.min(o.T,o.age+dt);const q=o.age/o.T;o.x=o.x0+(o.to.x-o.x0)*q;o.y=o.y0+(o.to.y-o.y0)*q;o.z=Math.sin(q*Math.PI)*.55;if(q>=1)this.crash(g,o.x,o.y)}}
@@ -726,8 +728,8 @@ const CINE={len:3.4,
     this.draw_items(g);blip("lift",1,0);if(!again)g.readNote("bk.note.final")},
   draw_items(g){const f=g.bk.fin,anim=Math.floor(g.t*7)%4;g.level.items=g.level.debris.concat(f.mons.map(m=>({k:m.type===1?"boil":m.type===2?"locust":"m4_"+anim,x:m.x,y:m.y})))},
   run(g,dt){const b=g.bk,f=b.fin,p=g.player,L=g.level;L.jerk=Math.max(0,L.jerk-dt);
-    if(!f.open){const was=Math.ceil(f.left/8);f.left=Math.max(0,f.left-dt);if(Math.ceil(f.left/8)<was){L.jerk=.5;blip("lift",.8,0)}
-      if(!f.left){f.open=true;BK.door.forEach(([x,y])=>L.floors[0].grid[y][x]=0);L.jerk=1.2;blip("door_open",1,0);vib([300,100,300])}}
+    if(!f.open){const was=Math.ceil(f.left/8);f.left=Math.max(0,f.left-dt);if(Math.ceil(f.left/8)<was){L.jerk=.5;blip("lift",.8,0,"b_gate")}
+      if(!f.left){f.open=true;BK.door.forEach(([x,y])=>L.floors[0].grid[y][x]=0);L.jerk=1.2;blip("door_open",1,0,"b_gate");vib([300,100,300])}}
     if(f.open&&p.y<14.85){g.win_end();return}
     for(const m of f.mons){if(m.wait>0){m.wait-=dt;continue}const dx=p.x-m.x,dy=p.y-m.y,d=hyp(dx,dy);let speed=0;
       if(m.type===1){const seen=Math.abs(angD(Math.atan2(-dy,-dx),p.angle))<Math.atan(K)+.06&&L.los(p.x,p.y,m.x,m.y,0);if(!seen){speed=FINAL.watch;m.goal=[p.x,p.y]}}
@@ -754,10 +756,10 @@ const BUNK={
     if(L.kind){ROOM.update(g,dt);return}
     if(b.fin){CINE.run(g,dt);return}
     const held=keys.has("KeyE")||(TOUCH&&Object.values(g.touch.bf).includes("e"));
-    if(g.interact&&g.interact.k==="bk.wing"&&g.interact.o.id==="pipes"&&b.step>=4&&!b.wheel&&held){g.hold+=dt*2/3;b.creak-=dt;if(b.creak<=0){b.creak=.5;blip("drawer",.6,0)}
-      if(g.hold>=2){g.hold=0;b.wheel=true;blip("door_open",1,0);g.bk_enter_pipes()}return}
+    if(g.interact&&g.interact.k==="bk.wing"&&g.interact.o.id==="pipes"&&b.step>=4&&!b.wheel&&held){g.hold+=dt*2/3;b.creak-=dt;if(b.creak<=0){b.creak=.5;blip("drawer",.6,0,"b_wheel")}
+      if(g.hold>=2){g.hold=0;b.wheel=true;blip("door_open",1,0,"b_door");g.bk_enter_pipes()}return}
     if(g.interact&&g.interact.k==="bk.sock"&&b.has&&held){g.hold+=dt;if(g.hold>=2){g.hold=0;b.has=false;b.power=true;b.step=3;
-      L.pon.add("0:"+BK.sock.join(":"));L.pon.add("0:"+BK.panel.join(":"));blip("boom",.6,0);g.notify(t("bk.n.power"),3)}}else g.hold=0;
+      L.pon.add("0:"+BK.sock.join(":"));L.pon.add("0:"+BK.panel.join(":"));blip("boom",.6,0,"b_lever");g.notify(t("bk.n.power"),3)}}else g.hold=0;
     if(g.mode!=="play")return;
     b.knock-=dt;if(b.knock<=0){b.knock=rnd(40,70);b.door=pick(BK.wings);b.n=3;b.gap=0}
     if(b.n>0){b.gap-=dt;if(b.gap<=0){b.n--;b.gap=.42;g.snd3d("step",b.door.fx,b.door.fy,0,30,.6)}}},
@@ -778,13 +780,13 @@ const BUNK={
     if(it.k==="bk.panel"&&b.pressure&&!b.card){say("bk.n.needcard");return true}
     if(it.k==="bk.panel"&&b.pressure&&!(b.lab&&b.lab.done)){say("bk.n.needlab");return true}
     if(it.k==="bk.panel"&&b.pressure){b.step=6;blip("lift",1,0);CINE.start(g);return true}
-    if(it.k==="bk.psu"){L.items=L.items.filter(o=>o!==it.o);b.has=true;b.step=Math.max(b.step,2);g.interact=null;blip("pickup",.8,0);say("bk.n.psu")}
+    if(it.k==="bk.psu"){L.items=L.items.filter(o=>o!==it.o);b.has=true;b.step=Math.max(b.step,2);g.interact=null;blip("pickup",.8,0,"b_pickup");say("bk.n.psu")}
     else if(it.k==="bk.wing")say("bk.n."+it.o.id);
     else if(it.k==="bk.lift")say("bk.n.lift");
     else if(it.k==="bk.gate")say("bk.n.gate");
     else if(it.k==="bk.sock"){if(b.power)say("bk.n.sockon");else if(!b.has){b.step=Math.max(b.step,2);say("bk.n.sock")}}
     else if(it.k==="bk.panel"){if(!b.power){b.step=Math.max(b.step,1);say("bk.n.dead")}
-      else{b.step=4;L.jerk=1.2;blip("lift",1,0);blip("door_close",1,0);vib([200,80,200]);say("bk.n.press")}}
+      else{b.step=4;L.jerk=1.2;blip("lift",1,0,"b_lever");blip("door_close",1,0,"-b_lever");vib([200,80,200]);say("bk.n.press")}}
     else return false;
     return true},
   // свет по мировым координатам + подписи над проходами
@@ -1253,10 +1255,24 @@ class TouchUI{
         if(d>1e-6){this.knob=[this.base[0]+dx/d*Math.min(d,110),this.base[1]+dy/d*Math.min(d,110)];this.move=Math.min(1,d/110)<.22?[0,0]:[dx/d,dy/d]}}
       else if(id===this.look){this.dx+=x-this.last;this.last=x}}
     else{if(id===this.js){this.js=null;this.base=this.knob=this.home;this.move=[0,0]}else if(id===this.look)this.look=null;if(SET.sprintHold&&this.bf[id]==="sprint")this.sprint=false;delete this.bf[id]}}
-  draw(eReady){circ(this.base[0],this.base[1],110,"rgba(255,255,255,.12)","rgba(255,255,255,.43)",3);circ(this.knob[0],this.knob[1],46,"rgba(255,255,255,.47)","rgba(255,255,255,.78)",3);
+  draw(eReady){circ(this.base[0],this.base[1],110,"rgba(10,4,4,.3)","rgba(214,208,204,.3)",3);circ(this.knob[0],this.knob[1],46,"rgba(139,15,15,.6)","rgba(214,208,204,.75)",3);
     const pr=Object.values(this.bf);for(const[n,[c,r,l]]of Object.entries(this.B)){const on=pr.includes(n)||(n==="sprint"&&this.sprint)||((n==="e"||n==="stop")&&eReady);
-      ctx.globalAlpha=SET.btnA;circ(c[0],c[1],r,on?"rgba(255,255,255,.37)":"rgba(255,255,255,.125)",on?"rgba(255,255,255,.75)":"rgba(255,255,255,.47)",3);T(l,F(l.length===1?32:22,l.length===1),c[0],c[1],"#f5f5f5",1,SET.btnA)}}
+      ctx.globalAlpha=SET.btnA;circ(c[0],c[1],r,on?"rgba(139,15,15,.8)":"rgba(30,6,6,.55)",on?"#f2eeeb":"rgba(192,24,24,.85)",3);circ(c[0],c[1],r-6,null,"rgba(214,208,204,.16)",1);
+      if(TICO[n]){const cap=r>=44;ctx.globalAlpha=SET.btnA;tIcon(n,c[0],c[1]-(cap?r*.14:0),r*(cap?.42:.5));if(cap)T(l,F(l.length===1?18:15,1),c[0],c[1]+r*.56,"#f2eeeb",1,SET.btnA)}
+      else T(l,F(l.length===1?32:22,l.length===1),c[0],c[1],"#f5f5f5",1,SET.btnA);ctx.globalAlpha=1}}
 }
+const TICO={
+  e:[[-.45,.1,-.45,-.45],[-.15,0,-.15,-.8],[.15,0,.15,-.85],[.45,.1,.45,-.6],[-.45,.1,-.45,.45,-.15,.85,.35,.85,.45,.4,.45,.1],[-.45,.35,-.85,-.05]],
+  f:[[-.95,-.2,0,-.2,.22,-.45,.45,-.45,.45,.45,.22,.45,0,.2,-.95,.2,-.95,-.2],[-.6,0,-.38,0],[.68,-.38,.95,-.56],[.72,0,1.02,0],[.68,.38,.95,.56]],
+  sprint:[[-.65,-.65,0,0,-.65,.65],[.1,-.65,.75,0,.1,.65]],
+  pause:[[-.35,-.6,-.35,.6],[.35,-.6,.35,.6]],
+  next:[[-.55,-.6,.15,0,-.55,.6],[.55,-.6,.55,.6]],
+  say:[[-.8,-.65,.8,-.65,.8,.35,0,.35,-.45,.8,-.4,.35,-.8,.35,-.8,-.65],[0,-.45,0,-.02],[0,.14,0,.16]],
+  mark:[[0,.85,-.5,0,-.55,-.4,-.3,-.75,0,-.85,.3,-.75,.55,-.4,.5,0,0,.85],[0,-.45,0,-.3]],
+  use:[[-.7,0,-.7,.7,.7,.7,.7,0],[0,.3,0,-.8],[-.35,-.45,0,-.8,.35,-.45]],
+  crouch:[[-.55,-.65,0,-.1,.55,-.65],[-.55,-.1,0,.45,.55,-.1],[-.8,.75,.8,.75]]};
+function tIcon(n,x,y,u){ctx.lineWidth=Math.max(3,u*.17);ctx.strokeStyle="#f2eeeb";ctx.lineCap="round";ctx.lineJoin="round";
+  for(const p of TICO[n]){ctx.beginPath();ctx.moveTo(x+p[0]*u,y+p[1]*u);for(let i=2;i<p.length;i+=2)ctx.lineTo(x+p[i]*u,y+p[i+1]*u);ctx.stroke()}ctx.lineCap="butt";ctx.lineJoin="miter"}
 
 const keys=new Set();let mouseDX=0,locked=false;
 const lock=()=>{if(!TOUCH&&document.pointerLockElement!==cv)try{const p=cv.requestPointerLock();p&&p.catch&&p.catch(()=>{})}catch(e){}};
@@ -1540,7 +1556,7 @@ class Game{
     else if(k==="torch"){if(own){this.cs.tor=true;void 0}}
     else if(ITEMS[k]&&own){this.dropped=null;this.give(k,k==="flash"?3:k==="lockpick"?2:1);void 0}}
   close(){this.mode="play";this.ui_stand=null;this.grab(true)}
-  readNote(k){this.noteDoc=k;this.modePrev=this.mode;this.mode="note";if(k==="note.act")this.questStage=Math.max(this.questStage|0,2);this.grab(false)}
+  readNote(k){this.noteDoc=k;if(this.stage==="bunker"&&SND.b_page)blip("click",.8,0,"b_page");this.modePrev=this.mode;this.mode="note";if(k==="note.act")this.questStage=Math.max(this.questStage|0,2);this.grab(false)}
   closeNote(){this.mode=this.modePrev||"play";this.noteDoc=null;this.grab(this.mode==="play"||this.mode==="lift")}
   drawNote(){const d=this.noteDoc;ctx.fillStyle="rgba(0,0,0,.82)";ctx.fillRect(0,0,W,H);
     const pn=rect(W/2-280,H/2-292,560,584);box(pn,"#1a1a1a","#c8c8c8",3);
@@ -1553,11 +1569,11 @@ class Game{
   win_end(){this.mode="win";this.stopLoops();blip("win",1,0);this.grab(false);if(this.mp){this.mpm=2;NET.event({type:"win"})}}
   submit(){const L=this.level;
     if(this.stage==="bunker"){const b=this.bk,code=""+b.liv.d1+b.liv.d2+b.st.marks[0].v+b.st.marks[1].v;
-      if(this.pad===code){b.labOpen=true;this.pad="";this.close();this.bk_enter_room("lab")}else{this.pad="";this.pad_msg="pad.wrong";this.shake=.6;blip("drawer",1,0)}return}
+      if(this.pad===code){b.labOpen=true;this.pad="";this.close();this.bk_enter_room("lab")}else{this.pad="";this.pad_msg="pad.wrong";this.shake=.6;blip("drawer",1,0,"b_keys")}return}
     if(this.pad===L.code){this.mode="play";this.pad="";this.grab(true);this.start_siren(true)}
     else{this.pad="";this.pad_msg="pad.wrong";this.shake=.6;const gc=L.gate_c;this.noise(gc[0],gc[1],0,99,true);
       if(++this.wrong>=3){this.wrong=0;this.noise(gc[0],gc[1],0,99);void 0}}}
-  kp(c){if(c==="<")this.pad=this.pad.slice(0,-1);else if(c==="X")this.close();else if(this.pad.length<4){this.pad+=c;this.pad_msg="";if(this.pad.length===4)this.submit()}}
+  kp(c){if(c==="<")this.pad=this.pad.slice(0,-1);else if(c==="X")this.close();else if(this.pad.length<4){this.pad+=c;this.pad_msg="";if(this.stage==="bunker"&&SND.b_keys)blip("click",.8,0,"b_keys");if(this.pad.length===4)this.submit()}}
   blocked(x,y){if(DBG.f(this,"noclip"))return DBG.oob(x,y);const L=this.level,f=this.player.floor,r=.22;for(const ox of[-r,r])for(const oy of[-r,r])if(L.solid(x+ox,y+oy,f))return true;
     for(const n of L.floors[f].stands)if(hyp(x-n.x,y-n.y)<.55)return true;if(L.debris)for(const n of L.debris)if(n.block&&hyp(x-n.x,y-n.y)<.4)return true;return hyp(x-L.stairs.x,y-L.stairs.y)<.5}
   update_player(dt){const p=this.player,tc=TOUCH?this.touch:null;
@@ -1632,8 +1648,8 @@ class Game{
   update_spec(dt){const p=this.player,a=[];NET.players.forEach(r=>{if(r.seen&&r.m===0)a.push(r)});a.sort((x,y)=>x.id<y.id?-1:1);
     if(!a.length){this.spec=null;return}this.specI=mod(this.specI,a.length);const r=this.spec=a[this.specI];
     p.x=r.x;p.y=r.y;p.angle=r.angle;p.floor=r.floor;p.torch=r.torch;p.hidden=!!r.hidden;p.cam=[r.x,r.y];p.moving=r.sprinting;p.sprinting=false;p.z=r.z||0}
-  snd3d(kind,x,y,f,range,gain){const p=this.player;if(f!==p.floor)return;const dx=x-p.x,dy=y-p.y,d=Math.max(.01,hyp(dx,dy));
-    const v=Math.pow(Math.max(0,1-d/range),1.5)*gain*Math.pow(.35,this.level.walls_between(p.x,p.y,x,y,f));blip(kind,v,(-dx*Math.sin(p.angle)+dy*Math.cos(p.angle))/d)}
+  snd3d(kind,x,y,f,range,gain,alt){const p=this.player;if(f!==p.floor)return;const dx=x-p.x,dy=y-p.y,d=Math.max(.01,hyp(dx,dy));
+    const v=Math.pow(Math.max(0,1-d/range),1.5)*gain*Math.pow(.35,this.level.walls_between(p.x,p.y,x,y,f));blip(kind,v,(-dx*Math.sin(p.angle)+dy*Math.cos(p.angle))/d,alt)}
   mirror_mon(dt){const a=NET.mon;if(!a)return;const k=Math.min(1,dt*10);
     this.monsters.forEach((m,i)=>{const s=a[i];if(!s)return;const x=+s[0],y=+s[1],f=s[2]|0;
       if(f!==m.floor||hyp(x-m.x,y-m.y)>5){m.x=x;m.y=y}else{m.x+=(x-m.x)*k;m.y+=(y-m.y)*k}m.floor=f;m.state=s[3]|0;m.freeze=s[4]|0;m.stun=s[5]|0})}
@@ -1976,11 +1992,11 @@ class Game{
     this.level.items=[];b.mon=null;micAsk(this)}
   bk_enter_room(id){const b=this.bk;b.hub=this.level;if(!b.rooms[id]){b.rooms[id]=makeRoom(id,this.D);
       if(id==="living"){const st=b.rooms[id].floors[0].stands.filter(o=>o.y<b.rooms[id].start[1]-3),o=pick(st);o.drawers[ri(0,1)]=["key",""];LIV.setup(b);b.rooms[id].gone=b.liv.gone}else if(id==="store")STORE.setup(b,b.rooms[id]);else if(id==="lab")LAB.setup(b)}
-    this.level=b.rooms[id];this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;this.level.items=[];if(id==="living")LIV.enter(this);else if(id==="store")STORE.enter(this);else if(id==="lab")LAB.enter(this);blip("door_open",1,0);}
+    this.level=b.rooms[id];this.reset_player(true);this.interact=null;this.hold=0;this.fade=1;this.msg_t=0;this.level.items=[];if(id==="living")LIV.enter(this);else if(id==="store")STORE.enter(this);else if(id==="lab")LAB.enter(this);blip("door_open",1,0,"b_door");}
   bk_leave_room(){const b=this.bk,id=this.level.kind;this.level=b.hub;this.reset_player(true);
-    Object.assign(this.player,id==="store"?{x:15.6,y:23.5,angle:0}:id==="lab"?{x:34.6,y:18.5,angle:Math.PI}:{x:29.5,y:30.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;blip("door_close",1,0)}
+    Object.assign(this.player,id==="store"?{x:15.6,y:23.5,angle:0}:id==="lab"?{x:34.6,y:18.5,angle:Math.PI}:{x:29.5,y:30.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;blip("door_close",1,0,"b_door")}
   bk_leave_pipes(){const b=this.bk,p=this.player;MIC.stop();this.level=b.hub;this.reset_player(true);Object.assign(p,{x:21.5,y:30.6,angle:-Math.PI/2});this.interact=null;this.hold=0;this.fade=1;
-    if(b.pressure){b.step=5;blip("door_close",1,0);this.level.jerk=.6}}
+    if(b.pressure){b.step=5;blip("door_close",1,0,"b_door");this.level.jerk=.6}}
   bk_respawn(){if(this.bk.fin){CINE.chase(this,true);return}this.reset_player(true);this.hold=0;this.interact=null;this.mode="play";this.fade=1;if(this.level.pipes){this.bk.work=0;MOB.spawn(this)}else if(this.level.kind==="living")LIV.enter(this);else if(this.level.kind==="lab")LAB.enter(this)}
   bk_move(dt,shift){const p=this.player;p.cr=cl((p.cr||0)+(p.crouch&&!p.hidden?1:-1)*dt/.15,0,1);
     const run=shift&&!this.bk.has&&!p.exhausted&&p.stamina>0&&p.moving&&!p.hidden;
@@ -2227,8 +2243,7 @@ class Game{
     if(t>JT-.5){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,(t-(JT-.5))/.5)})`;ctx.fillRect(0,0,W,H)}}
 }
 
-let langRects=[];
-const noise=[],noiseR=[],noiseB=[];let scene="load",game=null,sel=0,flick=1,mrects=[],loreT=0,menuT=0,menuDt=0,ctlT=0,selY=360,fadeIn=1;
+const noise=[],noiseR=[],noiseB=[];let scene="load",game=null,sel=0,flick=1,howR=null,mrects=[],loreT=0,menuT=0,menuDt=0,ctlT=0,selY=360,fadeIn=1;
 const KEY_LINES=Array.from({length:9},(_,i)=>"ctl.k"+i);
 const TOUCH_LINES=["ctl.t0","ctl.t1","ctl.t2","ctl.k3","ctl.k4","ctl.t5","ctl.t6"];
 const GOAL=["","ctl.g1","ctl.g2","ctl.g3","ctl.g4","ctl.g5"];
@@ -2236,10 +2251,7 @@ function addNoise(i){if(!SET.noiseFx)return;ctx.globalCompositeOperation="lighte
 const DUST=Array.from({length:90},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.8+.5,vx:Math.random()*16-8,vy:-(Math.random()*12+3),a:Math.random()*.35+.08,p:Math.random()*6}));
 let EYE=null,eyeT=2.5;const TITLE="WORST NIGHTMARE";
 const fadeOv=()=>{if(fadeIn>0){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,fadeIn)})`;ctx.fillRect(0,0,W,H)}};
-function drawLangBar(){const cur=getLang();langRects=[];ctx.font=F(24,1);ctx.textBaseline="middle";ctx.textAlign="center";let x=30;
-  for(const l of LANG_LIST){const lb=LANG_SHORT[l],w=Math.ceil(ctx.measureText(lb).width)+24,r=rect(x,24,w,40),on=l===cur;langRects.push([l,r]);
-    box(r,on?"rgba(255,255,255,.14)":"rgba(0,0,0,.35)",on?"#d2d2d2":"#4a4a4a",2);ctx.fillStyle=on?"#f5f5f5":"#7a7a7a";ctx.fillText(lb,x+w/2,24+21);x+=w+8}}
-const MN_TITLE=[..."WORST NIGHTMARE"],MN_NUM=["01","02","03","04"],MN_KEYS=["menu.play","menu.mp","menu.controls","menu.settings"];
+const MN_TITLE=[..."WORST NIGHTMARE"],MN_NUM=["01","02","03"],MN_KEYS=["menu.play","menu.mp","menu.settings"];
 const MN_VER="1.0";
 const MN_X=56,MN_Y=250,MN_IW=480,MN_IH=72,MN_BY=223,MN_BH=274,MN_LW=160,MN_LH=36,MN_PX=984;
 const MN_INK="#d6d0cc",MN_DIM="#6f6a67",MN_LINE="#2c2927",MN_BLOOD="#8b0f0f",MN_BG="#050505";
@@ -2252,8 +2264,8 @@ const mnEase=(from,dur)=>{const k=cl((menuT-from)/dur,0,1);return 1-(1-k)*(1-k)*
 const mnStr=(k,d)=>{const s=t(k);return s&&s!==k?s:d};
 
 function mnBuild(){const m={lang:null,prevT:0,sel:-1,selAt:.55,drift:0,par:0,glAt:2+Math.random()*2,gl:0,glI:0,glX:0,eyeAt:5,eyeEnd:0,eye:{x:0,y:0},
-    r:MN_KEYS.map((k,i)=>rect(MN_X,MN_Y+i*MN_IH,MN_IW,MN_IH)),langs:LANG_LIST.map((l,i)=>[l,rect(MN_X+i*72,16,64,64)]),
-    fNum:F(16),fSm:F(16),fMid:F(22,1),fLang:F(22,1),labels:[],fonts:[],sizes:[],str:null,cur:0,glyphs:[],low:mnCan(MN_LW,MN_LH),bg:mnCan(W,H),scan:mnCan(W,H),tick:null};
+    r:MN_KEYS.map((k,i)=>rect(MN_X,MN_Y+i*MN_IH,MN_IW,MN_IH)),
+    fNum:F(16),fSm:F(16),fMid:F(22,1),labels:[],fonts:[],sizes:[],str:null,cur:0,glyphs:[],low:mnCan(MN_LW,MN_LH),bg:mnCan(W,H),scan:mnCan(W,H),tick:null};
   let g=m.bg.getContext("2d");g.fillStyle=MN_BG;g.fillRect(0,0,W,H);
   for(let i=0;i<9000;i++){g.fillStyle=Math.random()<.5?"rgba(214,208,204,.045)":"rgba(0,0,0,.5)";g.fillRect(Math.random()*W,Math.random()*H,Math.random()*3+1,Math.random()*2+1)}
   g.fillStyle="rgba(214,208,204,.05)";for(let x=320;x<W;x+=320)g.fillRect(x,0,1,H);g.fillRect(0,110,W,1);g.fillRect(0,590,W,1);
@@ -2307,9 +2319,8 @@ function mnHead(m){
     ctx.globalAlpha=e;ctx.drawImage(q.c,q.x+(hit?m.glX:0),y)}
   if(m.gl>0)m.gl--;
   ctx.globalAlpha=mnEase(.6,.4);ctx.fillStyle=MN_BLOOD;ctx.fillRect(MN_X,200,96,4);ctx.globalAlpha=1;
-  const cur=getLang();langRects.length=m.langs.length;
-  for(let i=0;i<m.langs.length;i++){const p=m.langs[i],r=p[1],on=p[0]===cur;langRects[i]=p;
-    box(r,on?"#1c1312":"#0a0909",on?MN_INK:MN_LINE,2);T(LANG_SHORT[p[0]],m.fLang,r.x+32,r.y+32,on?MN_INK:MN_DIM,1)}}
+  howR=rect(24,20,60,60);const hx=howR.x+30,hy=howR.y+30;ctx.globalAlpha=mnEase(.5,.4);circ(hx,hy,28,"#0a0909",MN_BLOOD,3);ctx.globalAlpha=1;
+  T("?",F(32,1),hx,hy,MN_INK,1,mnEase(.5,.4))}
 
 function mnItems(m){mrects.length=m.r.length;
   for(let i=0;i<m.r.length;i++){const r=m.r[i],e=mnEase(.35+i*.06,.3),on=i===sel,ox=(e-1)*60,cy=r.y+r.h/2;mrects[i]=r;
@@ -2347,9 +2358,25 @@ function drawMenu(){if(!MN)MN=mnBuild();const m=MN;if(m.lang!==getLang())mnText(
   mnHead(m);mnItems(m);mnPanel(m);mnTicker(m);
   ctx.globalAlpha=.18;addNoise((menuT*24|0)%6);ctx.globalAlpha=1;
   ctx.drawImage(m.scan,0,0);fadeOv()}
-function drawControls(){ctx.fillStyle="#040404";ctx.fillRect(0,0,W,H);addNoise(ri(0,5));T(t("menu.controls"),F(64,1),W/2,80,"#ebebeb",1);
-  [...(TOUCH?TOUCH_LINES:KEY_LINES),...GOAL].forEach((s,i)=>{const e=cl((ctlT-i*.06)/.35,0,1);T(t(s),F(24),W/2+(1-e)*-60,150+i*32,"#c8c8c8",1,e)});
-  T(t(TOUCH?"ctl.back.touch":"ctl.back.pc"),F(26),W/2,H-36,"#787878",1);fadeOv()}
+function uiBg(title,tag){if(!MN)MN=mnBuild();ctx.drawImage(MN.bg,0,0);
+  ctx.globalAlpha=.1;addNoise((menuT*24|0)%6);ctx.globalAlpha=1;
+  const tc=TOUCH,y=tc?28:40,fz=tc?40:48;T(title,F(fz,1),MN_X,y,MN_INK,0);ctx.fillStyle=MN_BLOOD;ctx.fillRect(MN_X,y+fz+14,96,4);
+  if(tag){ctx.font=F(18,1);const w=ctx.measureText(tag).width+28,r=rect(MN_X+120,y+fz+1,w,30);box(r,"#1c0b0b",MN_BLOOD,2);T(tag,F(18,1),r.x+w/2,r.y+15,"#f2eeeb",1)}}
+function uiBtn(r,label,on){box(r,on?"#1c1312":"#0a0909",on?MN_INK:MN_LINE,2);ctx.fillStyle=MN_BLOOD;ctx.fillRect(r.x,r.y,5,r.h);T(label,F(26,1),r.x+r.w/2,r.y+r.h/2,MN_INK,1)}
+function uiCard(c,b,on,im,i){ctx.fillStyle="#0c0c0c";ctx.fillRect(c.x,c.y,c.w,c.h);
+  if(im.ok){const iw=im.im.width,ih=im.im.height,q=Math.min(iw,ih);ctx.drawImage(im.im,(iw-q)/2,(ih-q)/2,q,q,c.x,c.y,c.w,c.h)}
+  else T(""+(i+1),F(c.h*.5,1),c.x+c.w/2,c.y+c.h/2,"#262626",1);
+  if(!on){ctx.fillStyle="rgba(5,5,5,.6)";ctx.fillRect(c.x,c.y,c.w,c.h)}
+  ctx.lineWidth=on?3:1;ctx.strokeStyle=on?MN_BLOOD:MN_LINE;ctx.strokeRect(c.x+.5,c.y+.5,c.w-1,c.h-1);
+  T("0"+(i+1),F(16),c.x+8,c.y+8,on?"#f2eeeb":MN_DIM,0);
+  ctx.fillStyle=on?MN_BLOOD:"#0a0909";ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle=MN_LINE;ctx.fillRect(b.x,b.y,b.w,1);ctx.fillRect(b.x,b.y+b.h-1,b.w,1);
+  if(on){ctx.fillStyle="#f2eeeb";ctx.fillRect(b.x-8,b.y,3,b.h);ctx.fillRect(b.x-8,b.y,9,3);ctx.fillRect(b.x-8,b.y+b.h-3,9,3)}}
+function uiName(s,b,col){let z=26;ctx.font=F(z,1);while(z>11&&ctx.measureText(s).width>b.w-14){z--;ctx.font=F(z,1)}T(s,F(z,1),b.x+b.w/2,b.y+b.h/2,col,1)}
+function drawControls(){uiBg(t("menu.how"));let y=TOUCH?104:128;const lx=TOUCH?MN_X:340,maxW=W-lx-MN_X-20,fz=TOUCH?22:20,lh=fz+6;
+  const sec=(head,list,off)=>{T(t(head),F(22,1),lx,y,"#c23a3a",0);y+=32;
+    list.forEach((s,i)=>{const e=cl((ctlT-(off+i)*.05)/.3,0,1);for(const ln of wrapT(t(s).replace(/\s{3,}/g,"\u00a0\u00a0·\u00a0\u00a0"),F(fz),maxW,3)){T(ln,F(fz),lx+20+(1-e)*-40,y,MN_INK,0,e);y+=lh}});y+=10};
+  const keysL=TOUCH?TOUCH_LINES:KEY_LINES.concat("how.keys");sec("menu.controls",keysL,0);sec("how.goal",GOAL.slice(1),keysL.length);
+  T(t(TOUCH?"ctl.back.touch":"ctl.back.pc"),F(22),W/2,H-24,MN_DIM,1);ctx.drawImage(MN.scan,0,0);fadeOv()}
 const LORE=["lore.0","lore.1","lore.2","lore.3","lore.4","","lore.6"];
 function drawLore(){ctx.fillStyle="#020202";ctx.fillRect(0,0,W,H);addNoise(ri(0,5));
   LORE.forEach((s,i)=>{const a=cl((loreT-i*1.6)/1.2,0,1);if(a>0)T(t(s),F(34),W/2,190+i*56,i===6?"#f0f0f0":"#cfcfcf",1,a)});
@@ -2363,25 +2390,18 @@ function afterDiff(d,s){PICK={diff:d,speed:s,cond:"normal"};
 function toLore(){fadeIn=.9;CH.lamp.stop();scene="lore";loreT=0}
 function diffPick(){const cb=DIFFCB;if(!cb)return;DIFFCB=null;blip("click",.7,0);cb.pick(DIFFS[DSEL],DSPEED)}
 function diffBack(){const cb=DIFFCB;if(!cb)return;DIFFCB=null;blip("click",.4,0);if(cb.back)cb.back()}
-function diffLay(){const tc=TOUCH,cs=tc?170:220,gap=tc?50:40,bh=tc?44:56,cols=tc?2:4,x0=Math.floor((W-(cols*cs+(cols-1)*gap))/2),y0=tc?92:170,rh=cs+12+bh+(tc?24:0),cards=[],btns=[];
-  for(let i=0;i<4;i++){const x=x0+(i%cols)*(cs+gap),y=y0+Math.floor(i/cols)*rh;cards.push(rect(x,y,cs,cs));btns.push(rect(x,y+cs+12,cs,bh))}
-  return{cards,btns,speed:tc?rect(W/2-190,584,380,46):rect(W/2-200,520,400,56),back:tc?rect(W/2-120,648,240,48):rect(W/2-140,610,280,56)}}
-function drawDiff(){const L=diffLay(),tc=TOUCH;ctx.fillStyle="#000";ctx.fillRect(0,0,W,H);
-  T(t("diff.title"),F(tc?40:56,1),W/2,tc?44:90,"#f0f0f0",1);
-  for(let i=0;i<4;i++){const c=L.cards[i],b=L.btns[i],on=i===DSEL,im=DIFF_IMG[i];
-    ctx.fillStyle="#0c0c0c";ctx.fillRect(c.x,c.y,c.w,c.h);
-    if(im.ok){const iw=im.im.width,ih=im.im.height,q=Math.min(iw,ih);ctx.drawImage(im.im,(iw-q)/2,(ih-q)/2,q,q,c.x,c.y,c.w,c.h)}
-    else T(""+(i+1),F(c.h*.5,1),c.x+c.w/2,c.y+c.h/2,"#262626",1);
-    if(!on){ctx.fillStyle="rgba(0,0,0,.45)";ctx.fillRect(c.x,c.y,c.w,c.h)}
-    ctx.save();if(on){ctx.shadowColor="#fff";ctx.shadowBlur=18}ctx.lineWidth=on?5:3;ctx.strokeStyle="#fff";ctx.strokeRect(c.x+1.5,c.y+1.5,c.w-3,c.h-3);ctx.restore();
-    box(b,on?"#2a2a2a":"#101010",on?"#fff":"#9a9a9a",2);
-    T(t("diff."+DIFFS[i]),F(tc?22:28,1),b.x+b.w/2,b.y+b.h/2,i===3?(on?"#ff6a5a":"#c04a40"):on?"#fff":"#bdbdbd",1)}
-  const r=L.speed,px=r.x+r.w-92,py=r.y+r.h/2;box(r,"#0c0c0c",DSPEED?"#fff":"#6a6a6a",2);
-  T(t("diff.speed"),F(26,1),r.x+20,py-14,DSPEED?"#fff":"#bdbdbd");T(t(DSPEED?"diff.on":"diff.off"),F(20),px-44,py,DSPEED?"#fff":"#8a8a8a",1);
-  box(rect(px,py-13,64,26),DSPEED?"#e6e6e6":"#1a1a1a","#9a9a9a",2);circ(px+(DSPEED?50:14),py,10,DSPEED?"#000":"#8a8a8a");
-  box(L.back,"#101010","#9a9a9a",2);T(t("diff.back"),F(28,1),L.back.x+L.back.w/2,L.back.y+L.back.h/2,"#d0d0d0",1);
-  if(!tc)T(t("diff.hint.pc"),F(22),W/2,H-34,"#6a6a6a",1);
-  fadeOv()}
+function diffLay(){const cs=240,gap=32,x0=Math.floor((W-(4*cs+3*gap))/2),cards=[],btns=[];
+  for(let i=0;i<4;i++){const x=x0+i*(cs+gap);cards.push(rect(x,160,cs,cs));btns.push(rect(x,412,cs,60))}
+  return{cards,btns,speed:rect(W/2-200,510,400,60),back:rect(W/2-140,598,280,60)}}
+function drawDiff(){const L=diffLay(),tc=TOUCH;uiBg(t("diff.title"));
+  for(let i=0;i<4;i++){const c=L.cards[i],b=L.btns[i],on=i===DSEL;uiCard(c,b,on,DIFF_IMG[i],i);
+    uiName(t("diff."+DIFFS[i]),b,i===3&&!on?"#c04a40":on?"#fff":"#8a8480")}
+  const r=L.speed,px=r.x+r.w-92,py=r.y+r.h/2;box(r,"#0a0909",DSPEED?MN_BLOOD:MN_LINE,2);
+  T(t("diff.speed"),F(26,1),r.x+20,py-13,DSPEED?"#f2eeeb":"#8a8480");T(t(DSPEED?"diff.on":"diff.off"),F(20),px-44,py,DSPEED?MN_INK:MN_DIM,1);
+  box(rect(px,py-13,64,26),DSPEED?MN_BLOOD:"#141212",MN_DIM,2);circ(px+(DSPEED?50:14),py,10,DSPEED?"#f2eeeb":MN_DIM);
+  uiBtn(L.back,t("diff.back"));
+  if(!tc)T(t("diff.hint.pc"),F(18),W/2,H-26,MN_DIM,1);
+  ctx.drawImage(MN.scan,0,0);fadeOv()}
 function diffKey(c){const n=/^(?:Digit|Numpad)([1-4])$/.exec(c);
   if(c==="Escape"||c==="Backspace")diffBack();
   else if(n){DSEL=+n[1]-1;blip("click",.3,0)}
@@ -2405,27 +2425,16 @@ function condBack(){const cb=CONDCB;if(!cb)return;CONDCB=null;blip("click",.4,0)
 function wrapT(s,font,maxW,maxL){ctx.font=font;const out=[];let line="";
   for(const w of String(s).split(/\s+/)){const tr=line?line+" "+w:w;if(line&&ctx.measureText(tr).width>maxW){out.push(line);line=w}else line=tr}
   if(line)out.push(line);if(out.length>maxL){out.length=maxL;out[maxL-1]=out[maxL-1].replace(/.{0,2}$/,"…")}return out}
-function condLay(){const n=CLIST.length,tc=TOUCH,cols=Math.min(n,tc?3:6),rows=Math.ceil(n/cols),gap=tc?22:n>5?20:32,y0=tc?84:150,backY=tc?648:610,bh=tc?40:48,dh=CONDMP?0:tc?72:rows===1?140:88,
-    avail=backY-16-y0;let cs=Math.min(tc?150:200,Math.floor((W-60-(cols-1)*gap)/cols));
-  if(rows*(cs+10+bh+6+dh)>avail)cs=Math.max(60,Math.floor(avail/rows)-(10+bh+6+dh));
-  const rh=cs+10+bh+6+dh,x0=Math.floor((W-(cols*cs+(cols-1)*gap))/2),cards=[],btns=[];
-  for(let i=0;i<n;i++){const x=x0+(i%cols)*(cs+gap),y=y0+Math.floor(i/cols)*rh;cards.push(rect(x,y,cs,cs));btns.push(rect(x,y+cs+10,cs,bh))}
-  return{cards,btns,cs,gap,bh,dh,back:tc?rect(W/2-120,backY,240,48):rect(W/2-140,backY,280,56)}}
-function drawCond(){const L=condLay(),tc=TOUCH;ctx.fillStyle="#000";ctx.fillRect(0,0,W,H);
-  T(t("cond.title"),F(tc?40:56,1),W/2,tc?44:90,"#f0f0f0",1);
-  CLIST.forEach((m,i)=>{const c=L.cards[i],b=L.btns[i],on=i===CSEL,im=condImg(m.id);
-    ctx.fillStyle="#0c0c0c";ctx.fillRect(c.x,c.y,c.w,c.h);
-    if(im.ok){const iw=im.im.width,ih=im.im.height,q=Math.min(iw,ih);ctx.drawImage(im.im,(iw-q)/2,(ih-q)/2,q,q,c.x,c.y,c.w,c.h)}
-    else T(""+(i+1),F(c.h*.5,1),c.x+c.w/2,c.y+c.h/2,"#262626",1);
-    if(!on){ctx.fillStyle="rgba(0,0,0,.45)";ctx.fillRect(c.x,c.y,c.w,c.h)}
-    ctx.save();if(on){ctx.shadowColor="#fff";ctx.shadowBlur=18}ctx.lineWidth=on?5:3;ctx.strokeStyle="#fff";ctx.strokeRect(c.x+1.5,c.y+1.5,c.w-3,c.h-3);ctx.restore();
-    box(b,on?"#2a2a2a":"#101010",on?"#fff":"#9a9a9a",2);
-    {const nm=t(m.nameKey);let fz=tc?18:24;ctx.font=F(fz,1);while(fz>11&&ctx.measureText(nm).width>b.w-12){fz--;ctx.font=F(fz,1)}
-      T(nm,F(fz,1),b.x+b.w/2,b.y+b.h/2,on?"#fff":"#bdbdbd",1)}
-    const fs=tc?14:16,lh=fs+4;if(!CONDMP)wrapT(t(m.descKey),F(fs),c.w+L.gap-10,Math.floor(L.dh/lh)).forEach((ln,j)=>T(ln,F(fs),c.x+c.w/2,b.y+b.h+8+lh/2+j*lh,on?"#cfcfcf":"#7a7a7a",1))});
-  box(L.back,"#101010","#9a9a9a",2);T(t("diff.back"),F(28,1),L.back.x+L.back.w/2,L.back.y+L.back.h/2,"#d0d0d0",1);
-  if(!tc)T(t("cond.hint.pc"),F(22),W/2,H-34,"#6a6a6a",1);
-  fadeOv()}
+function condLay(){const n=CLIST.length,gap=24,cs=Math.min(180,Math.floor((W-2*MN_X-(n-1)*gap)/n)),x0=Math.floor((W-(n*cs+(n-1)*gap))/2),cards=[],btns=[];
+  for(let i=0;i<n;i++){const x=x0+i*(cs+gap);cards.push(rect(x,160,cs,cs));btns.push(rect(x,160+cs+12,cs,52))}
+  return{cards,btns,cs,gap,back:rect(W/2-140,598,280,60)}}
+function drawCond(){const L=condLay(),tc=TOUCH;uiBg(t("cond.title"),t("cond.lab"));
+  CLIST.forEach((m,i)=>{const c=L.cards[i],b=L.btns[i],on=i===CSEL;uiCard(c,b,on,condImg(m.id),i);
+    uiName(t(m.nameKey),b,on?"#fff":"#8a8480");
+    const fs=tc?18:16,lh=fs+4;if(!CONDMP)wrapT(t(m.descKey),F(fs),c.w+L.gap-6,Math.floor((582-b.y-b.h-10)/lh)).forEach((ln,j)=>T(ln,F(fs),c.x+c.w/2,b.y+b.h+10+lh/2+j*lh,on?MN_INK:MN_DIM,1))});
+  uiBtn(L.back,t("diff.back"));
+  if(!tc)T(t("cond.hint.pc"),F(18),W/2,H-26,MN_DIM,1);
+  ctx.drawImage(MN.scan,0,0);fadeOv()}
 function condKey(c){const n=CLIST.length,d=/^(?:Digit|Numpad)([1-9])$/.exec(c);
   if(c==="Escape"||c==="Backspace")condBack();
   else if(d&&+d[1]<=n){CSEL=+d[1]-1;blip("click",.3,0)}
@@ -2438,9 +2447,9 @@ function condClick(p){const L=condLay();
 function condHover(p){const L=condLay();for(let i=0;i<CLIST.length;i++)if((inR(L.cards[i],p)||inR(L.btns[i],p))&&CSEL!==i){CSEL=i;blip("click",.3,0)}}
 
 function startGame(){game=new Game({diff:PICK.diff,speed:PICK.speed,cond:PICK.cond});scene="game";showHud(game)}
-const MENU_ACTS=["play","mp","controls","settings"];
+const MENU_ACTS=["play","mp","settings"];
 function menuAct(a){blip("click",.7,0);if(a==="mp"){if(window.UI&&window.NET)UI.open("mp");else WN.toast(t("net.unavailable"))}else if(a==="settings")openSet();else if(a==="controls"){scene="controls";ctlT=0;fadeIn=.6}else if(a==="play"){openDiff(soloDiffCb())}}
-function menuKey(c){if(c==="ArrowUp"||c==="KeyW"){sel=(sel+3)%4;blip("click",.3,0)}else if(c==="ArrowDown"||c==="KeyS"){sel=(sel+1)%4;blip("click",.3,0)}else if(c==="Enter"||c==="Space")menuAct(MENU_ACTS[sel])}
+function menuKey(c){if(c==="KeyH"||c==="Slash"||c==="F1")menuAct("controls");else if(c==="ArrowUp"||c==="KeyW"){sel=(sel+2)%3;blip("click",.3,0)}else if(c==="ArrowDown"||c==="KeyS"){sel=(sel+1)%3;blip("click",.3,0)}else if(c==="Enter"||c==="Space")menuAct(MENU_ACTS[sel])}
 
 const posOf=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]};
 addEventListener("keydown",e=>{if(window.UIOPEN)return;unlock();if(["Space","Tab","Backspace","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","F1","F11"].includes(e.code))e.preventDefault();
@@ -2456,8 +2465,7 @@ cv.addEventListener("pointerdown",e=>{if(window.UIOPEN)return;unlock();e.prevent
   if(e.pointerType==="touch"){TOUCH=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}}else if(e.button!==0)return;
   const p=posOf(e);
   if(scene==="game"&&DBG.click(game,p))return;
-  if(scene==="menu"){let hit=false;langRects.forEach(([l,r])=>{if(inR(r,p)){hit=true;if(l!==getLang()){setLang(l);blip("click",.5,0)}}});
-    if(!hit)mrects.forEach((r,i)=>{if(inR(r,p)){sel=i;menuAct(MENU_ACTS[i])}})}
+  if(scene==="menu"){if(howR&&inR(howR,p))menuAct("controls");else mrects.forEach((r,i)=>{if(inR(r,p)){sel=i;menuAct(MENU_ACTS[i])}})}
   else if(scene==="controls")scene="menu";
   else if(scene==="diff")diffClick(p);
   else if(scene==="cond")condClick(p);

@@ -40,6 +40,7 @@
         },
         "players": {
           "$pid": {
+            ".validate": "$pid.length <= 12",
             "x": {
               ".validate": "newData.isNumber()"
             },
@@ -88,7 +89,11 @@
           }
         },
         "mon": {
-          ".validate": true
+          "$i": {
+            "$j": {
+              ".validate": "newData.isNumber()"
+            }
+          }
         },
         "ev": {
           "$id": {
