@@ -1245,7 +1245,7 @@ class TouchUI{
   constructor(){this.sprint=false;this.reset()}
   reset(){this.js=null;this.look=null;this.last=0;this.dx=0;this.home=[190,540];this.base=this.home;this.knob=this.home;this.move=[0,0];this.bf={};this.acts=[]}
   get B(){const b={e:[[1160,540],74,"E"],f:[[1160,370],52,"F"],use:[[1000,450],46,t("touch.use")],next:[[1160,230],38,">"],say:[[1085,150],32,"!"],sprint:[[1000,600],54,t("touch.sprint")],pause:[[1220,150],34,"II"],mark:[[1000,320],38,t("touch.mark")]};if(this.nomark)delete b.mark;if(this.fin)for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];if(this.lift){for(const n of["e","f","use","next","say","sprint","mark"])delete b[n];
-  Object.assign(b,{shoot:[[1170,560],72,this.gun?tfin("lift.b.shoot","ВЫСТРЕЛ"):tfin("lift.b.take","ПОДОБРАТЬ")],jump:[[1010,600],62,tfin("lift.b.jump","ПРЫЖОК")],panel:[[1170,390],60,tfin("lift.b.panel","ЩИТОК")],stop:[[1000,440],68,tfin("lift.b.stop","СТОП-КРАН")]})}if(this.forest){for(const n of["use","next","say","mark"])delete b[n]}if(this.bunker){for(const n of["use","next","say","mark"])delete b[n];b.crouch=[[1000,450],52,t("bk.b.crouch")]}const S=SET.btnS;for(const n in b)b[n]=[b[n][0],b[n][1]*S,b[n][2]];return b}
+  Object.assign(b,{shoot:[[1170,560],72,this.gun?tfin("lift.b.shoot","ВЫСТРЕЛ"):tfin("lift.b.take","ПОДОБРАТЬ")],jump:[[1010,600],62,tfin("lift.b.jump","ПРЫЖОК")],panel:[[1170,390],60,tfin("lift.b.panel","ЩИТОК")],stop:[[1000,440],68,tfin("lift.b.stop","СТОП-КРАН")]})}if(this.forest){for(const n of["use","next","say","mark"])delete b[n];if(this.frNight){b.crouch=[[1000,450],52,t("bk.b.crouch")];b.use=[[1000,310],46,t("fr.b.throw")]}}if(this.bunker){for(const n of["use","next","say","mark"])delete b[n];b.crouch=[[1000,450],52,t("bk.b.crouch")]}const S=SET.btnS;for(const n in b)b[n]=[b[n][0],b[n][1]*S,b[n][2]];return b}
   pop(){const d=this.dx;this.dx=0;return d}
   feed(kind,id,p){const[x,y]=p;
     if(kind==="down"){for(const[n,[c,r]]of Object.entries(this.B))if(hyp(x-c[0],y-c[1])<=r*1.25){this.bf[id]=n;n==="sprint"?(this.sprint=SET.sprintHold?true:!this.sprint):this.acts.push(n);return}
@@ -1473,7 +1473,7 @@ class Game{
   act_restart(){console.info("[WN] act restart stub:",this.stage);this.new_game()}
   respawn(){if(this.stage==="lift"&&this.lift_respawn){this.lift_respawn();return}
     if(this.stage==="bunker"){this.bk_respawn();return}
-    if(this.stage==="forest"){FOREST.begin(this);return}
+    if(this.stage==="forest"){FOREST.respawn(this);return}
     if(this.fin||this.stage==="final"){this.fin_init();return}const L=this.level;this.reset_player(true);this.sane=Math.max(this.sane,.6);if(this.mp)this.imm=4;else this.monsters.forEach(m=>{const mf=pick([0,0,1]);m.reposition(L.far_cell(L.start,26,mf),mf)});
     this.mode="play";this.fade=1;void 0}
   cast(px,py,rdx,rdy){const g=this.level.floors[this.player.floor].grid;let mx=Math.floor(px),my=Math.floor(py);
@@ -1592,7 +1592,7 @@ class Game{
     if(p.dash_t>0){p.dash_t-=dt;const ds=9*dt,dx=fx*ds,dy=fy*ds;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.moving=true}
     else if(n>0){const sp=(p.crouch?2.3*(p.sprinting?.8:.5):p.sprinting?3.9:2.3)*(p.stim>0?1.2:1)*DBG.spd(this)*dt,dx=vx/n*sp,dy=vy/n*sp;if(!this.blocked(p.x+dx,p.y))p.x+=dx;if(!this.blocked(p.x,p.y+dy))p.y+=dy;p.bob_t+=dt*(p.sprinting?11:7)*(p.crouch?.75:1)}
     p.cam=[p.x,p.y]}
-  update(dt){this.t+=dt;this.touch.bunker=this.stage==="bunker";this.touch.forest=this.stage==="forest";this.actT=(this.actT||0)+dt;if(this.mode!==this._tm){this.touch.reset();this._tm=this.mode}
+  update(dt){this.t+=dt;this.touch.bunker=this.stage==="bunker";this.touch.forest=this.stage==="forest";this.touch.frNight=this.stage==="forest"&&!!this.fr&&this.fr.phase==="night2";this.actT=(this.actT||0)+dt;if(this.mode!==this._tm){this.touch.reset();this._tm=this.mode}
     if(this.msg_t>0)this.msg_t-=dt;for(const a of this.fly)a.t+=dt;this.fly=this.fly.filter(a=>a.t<.45);this.shake=Math.max(0,this.shake-dt);if(this.mode==="pause"&&!this.mp)return;
     if(this.imm>0)this.imm-=dt;const m=this.mode;
     if(["play","drawers","keypad","spec","note"].includes(m)||(this.mp&&m==="pause")){this.play_time+=dt;this.fade=Math.max(0,this.fade-dt/1.4);m==="spec"?this.update_spec(dt):this.update_player(dt);this.update_light(dt);this.update_extra(dt);DBG.update(this,dt);
@@ -1608,8 +1608,8 @@ class Game{
     if(!inPipes){if(MIC.on)MIC.stop();if(this.micbox){this.micbox.remove();this.micbox=null}}}
   act(a){if(a==="resume")this.pause(false);else if(a==="restart")this.new_game();else if(a==="menu")this.exit="menu"}
   key(e){const c=e.code,m=this.mode;if(c==="F11"){fs();return}
-    if(m==="cine"){if(c==="KeyE"||c==="Space"||c==="Escape"||c==="Enter")this.stage==="forest"?FOREST.skip(this):CINE.skip(this);return}
-    if(this.stage==="forest"&&m==="play"&&!["KeyE","KeyF","Escape"].includes(c))return;
+    if(m==="cine"){if(c==="KeyE"||c==="Space"||c==="Escape"||c==="Enter")this.stage==="forest"?FOREST.skip(this,c):CINE.skip(this);return}
+    if(this.stage==="forest"&&m==="play"){if(c==="KeyC")this.player.crouch=!this.player.crouch;else if(c==="KeyG")FOREST.throw(this);if(!["KeyE","KeyF","Escape"].includes(c))return}
     if(this.stage==="bunker"&&m==="play"){if(c==="KeyC"){const p=this.player;if(!p.hidden)p.crouch=!p.crouch;return}if(!["KeyE","KeyF","Escape"].includes(c))return}
     if(m==="play"||m==="final"){if(c==="Space")this.jump();else if(c==="ShiftLeft"||c==="ShiftRight")this.dash();if(c==="KeyE")this.do_interact();else if(c==="KeyF")this.toggle_torch();else if(c==="KeyG")this.use("cracker");else if(c==="KeyQ")this.use_sel();else if(c==="KeyZ")this.cycle();else if(c==="KeyM")this.mark();else if(/^Digit[1-5]$/.test(c))this.selSlot(+c.slice(-1)-1);else if(/^Numpad[1-4]$/.test(c))this.say(+c.slice(-1)-1);else if(c==="Escape")this.pause(true)}
     else if(m==="pause"){if(c==="Escape")this.pause(false);else if(c==="KeyQ")this.exit="menu"}
@@ -1632,7 +1632,7 @@ class Game{
   touchEv(kind,id,p){if(this.mode!=="play"&&this.mode!=="final"&&this.mode!=="lift")return;
     if(kind==="down"&&this.mode!=="lift")for(let i=0;i<this.SL;i++)if(this.slots[i]&&inR(this.slotRect(i),p)){if(this.slot===i)this.use_sel();else this.slot=i;return}
     this.touch.feed(kind,id,p);for(const a of this.touch.acts.splice(0)){
-    if(a==="e"){if(this.mode==="lift")this.lift_e();else this.do_interact()}else if(a==="shoot")this.lift_shoot();else if(a==="jump")this.lift_jump();else if(a==="stop")this.lift_stop();else if(a==="panel"&&!this.lift_facing())this.notify(tfin("lift.n.face","ПОВЕРНИСЬ К ЩИТКУ"),2);else if(a==="f")this.toggle_torch();else if(a==="use")this.use_sel();else if(a==="next")this.cycle();else if(a==="say")this.say(this.sayI=((this.sayI|0)+1)%4);else if(a==="mark")this.mark();else if(a==="pause")this.pause(true);else if(a==="crouch"&&!this.player.hidden)this.player.crouch=!this.player.crouch}}
+    if(a==="e"){if(this.mode==="lift")this.lift_e();else this.do_interact()}else if(a==="shoot")this.lift_shoot();else if(a==="jump")this.lift_jump();else if(a==="stop")this.lift_stop();else if(a==="panel"&&!this.lift_facing())this.notify(tfin("lift.n.face","ПОВЕРНИСЬ К ЩИТКУ"),2);else if(a==="f")this.toggle_torch();else if(a==="use")this.stage==="forest"?FOREST.throw(this):this.use_sel();else if(a==="next")this.cycle();else if(a==="say")this.say(this.sayI=((this.sayI|0)+1)%4);else if(a==="mark")this.mark();else if(a==="pause")this.pause(true);else if(a==="crouch"&&!this.player.hidden)this.player.crouch=!this.player.crouch}}
   mark(){const p=this.player;if(!this.D.marks||this.mode!=="play"||p.hidden||p.trapped>0)return;
     const near=this.marks.findIndex(m=>m.f===p.floor&&hyp(m.x-p.x,m.y-p.y)<1.2);
     if(near>=0){this.marks.splice(near,1);blip("mark",.5,0);void 0;return}
@@ -2121,7 +2121,7 @@ class Game{
       const fy0=hor+Math.floor(PROJ*(.5+pz)/d),bot=k==="hand"?Math.min(RH,fy0)+Math.floor(sh*(1-o.z)):hor+Math.floor(PROJ*(.5+pz-(o.z||0))/d),yc=k==="hand"?Math.min(RH,fy0):RH,top=bot-sh,x0=Math.floor(scx-sw/2),c0=Math.max(0,x0),c1=Math.min(RW,x0+sw);if(c0>=c1)continue;
       if((k==="mon"||k==="ghost"||k==="fr_black")&&sp.ey&&!(o.freeze>0)&&!(o.stun>0)&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])eyes.push([scx,top+sh*sp.ey,sw,sh,d]);
       let br=k==="mon"||k==="ghost"?1:Math.floor(255*Math.pow(Math.max(0,1-d/R),1.25)*.9)/255;if(k==="trap")br*=.5;if(k==="mark"){if(scx>=0&&scx<RW)this.labels.push([scx*W/RW,Math.max(22,top*H/RH-12),"#"+o.n,Math.min(d,6)]);mks.push([sp,x0,c0,c1,top,sw,sh]);continue}
-      if(L.forest){const fire=this.fr.lit&&L.woods?Math.max(0,1-hyp(o.x-FR.FIRE[0],o.y-FR.FIRE[1])/4):0;br=k.startsWith("fr_fire")&&this.fr.lit||k==="fr_spark"||k==="fr_black"?1:L.corr?cl(1.15-d/13,.1,1):L.tent?(L.night?.55:L.amb):Math.min(1,Math.max(L.amb*cl(1.15-d/22,.15,1),p.torch?Math.max(0,1-d/10):0)+fire*.6)}
+      if(L.forest){const fire=this.fr.lit&&L.woods?Math.max(0,1-hyp(o.x-FR.FIRE[0],o.y-FR.FIRE[1])/4):0;br=k.startsWith("fr_m_")?cl(1.15-d/18,.3,.9):k.startsWith("fr_fire")&&this.fr.lit||k==="fr_spark"||k==="fr_black"?1:L.corr?cl(1.15-d/13,.1,1):L.tent||L.house?(L.night?.55:L.amb):Math.min(1,Math.max(L.amb*cl(1.15-d/22,.15,1),p.torch?Math.max(0,1-d/10):0)+fire*.6)}
       if(L.dark>0)br*=.2;if((L.debris&&!L.forest)||L.cine)br=Math.min(1,br*1.6+.15);if(!L.cine&&k==="locust")br*=p.torch?1:.55;else if(!L.cine&&L.kind==="lab"&&k!=="lure1")br*=p.torch?1:.5;if(!L.cine&&L.kind==="store")br*=k==="wraith"?.8:p.torch?1:.35;if(o.n&&(k==="bed"||k==="bedd")&&d<7&&scx>=0&&scx<RW&&d<zb[Math.floor(scx)])this.labels.push([scx*W/RW,Math.max(22,top*H/RH-40),"№ "+o.n,d]);
       if(k==="ply"){if(o.torch)br=Math.max(br,.75*Math.max(0,1-d/12));br=Math.min(1,br+.1);if(scx>=0&&scx<RW&&d<zb[Math.floor(scx)]&&d<13)this.labels.push([scx*W/RW,top*H/RH-14,o.n,d])}
       for(let c=c0;c<c1;c++){if(d>=zb[c])continue;const u=Math.floor((c-x0)*sp.w/sw);
@@ -2240,7 +2240,7 @@ class Game{
   draw_js(){ctx.fillStyle="#000";ctx.fillRect(0,0,W,H);const t=this.js_t,JJ=JUMPS[this.killer]||JUMPS[0];
     if(t<JG){const e=1-Math.pow(1-t/JG,3),s=.05+.95*e,w=Math.max(2,W*s),h=Math.max(2,H*s);ctx.drawImage(JJ,(W-w)/2,(H-h)/2,w,h)}else ctx.drawImage(JJ,ri(-9,9),ri(-9,9));
     const a=pick([0,0,0,30,60,110]);if(a){ctx.fillStyle=`rgba(0,0,0,${a/255})`;ctx.fillRect(0,0,W,H)}
-    if(t>=JG){const al=Math.min(1,(t-JG)/.5);ctx.fillStyle=`rgba(0,0,0,${al*.62})`;ctx.fillRect(0,H-160,W,150);
+    if(t>=JG&&this.stage!=="forest"){const al=Math.min(1,(t-JG)/.5);ctx.fillStyle=`rgba(0,0,0,${al*.62})`;ctx.fillRect(0,H-160,W,150);
       T(this.lives>0?window.t("js.lives",{n:this.lives}):window.t("js.nolives"),F(72,1),W/2,H-118,"#f5f5f5",1,al);
       const ML=this.maxl;for(let i=0;i<ML;i++)heart(W/2+(i-(ML-1)/2)*60,H-55,40,i<this.lives?"#f0f0f0":"#3c3c3c")}
     if(t>JT-.5){ctx.fillStyle=`rgba(0,0,0,${Math.min(1,(t-(JT-.5))/.5)})`;ctx.fillRect(0,0,W,H)}}
@@ -2522,13 +2522,13 @@ const DBG=(()=>{
     else if(i===1){g.fin=null;g.touch.fin=false;CH.final.stop();g.lift_begin();g.grab(true);g.notify("DBG: акт 2 — лифт",1.5)}
     else if(i===2){g.touch.lift=false;g.fin_begin();g.notify("DBG: финал — коридор",1.5)}
     else if(i===3){g.bunker_begin();g.grab(true);g.notify("DBG: акт 3 — бункер",1.5)}
-    else{FOREST.begin(g);g.grab(true)}}
-  function actMenu(g){const d=g.dbg,items=["ЛАБИРИНТ","ЛИФТ","ФИНАЛ","БУНКЕР","ЛЕС"],x=W/2-230,y=H/2-160;
+    else{FOREST.begin(g);if(i===5){g.fr.cine=null;FOREST.day2(g);FOREST.toFar(g)}g.grab(true)}}
+  function actMenu(g){const d=g.dbg,items=["ЛАБИРИНТ","ЛИФТ","ФИНАЛ","БУНКЕР","ЛЕС","ЛЕС: ДЕНЬ 2"],x=W/2-230,y=H/2-160;
     ctx.fillStyle="rgba(0,0,0,.86)";ctx.fillRect(0,0,W,H);
-    ctx.strokeStyle="#d2d2d2";ctx.lineWidth=2;ctx.strokeRect(x,y,460,368);
+    ctx.strokeStyle="#d2d2d2";ctx.lineWidth=2;ctx.strokeRect(x,y,460,416);
     T("ВЫБОР АКТА",F(26,1),W/2,y+34,"#f0f0f0",1);
     items.forEach((s,i)=>{const on=i===d.selI,off=false;T((i+1)+"  "+s,F(24,1),W/2,y+86+i*48,on?"#ffd23c":off?"#55504d":"#c8c8c8",1)});
-    T("↑↓ — выбор · 1–5 — прыгнуть · Esc — закрыть",F(16),W/2,y+344,"#8a8a8a",1)}
+    T("↑↓ — выбор · 1–6 — прыгнуть · Esc — закрыть",F(16),W/2,y+392,"#8a8a8a",1)}
 
   const HK={key:["КЛЮЧ","#ffd23c"],code:["КОД","#6cff7a"],codeA:["КОД 1/2","#6cff7a"],codeB:["КОД 2/2","#6cff7a"],gear:["ШЕСТЕРНЯ","#46a0ff"],fuel:["ТОПЛИВО","#ff9a3c"],
     panel:["РУБИЛЬНИК","#c35cff"],gate:["ВОРОТА","#ffffff"],lift:["ЛИФТ","#ffffff"]};
@@ -2586,9 +2586,9 @@ const DBG=(()=>{
       if(!d.on)return false;
       if(d.pick&&c==="Escape"){endPick(g,true);return true}
       if(d.sel){if(c==="Escape"||c==="KeyX"){d.sel=false;if(g&&["play","lift","final"].includes(g.mode))lock();return true}
-        if(/^Digit[1-5]$/.test(c)){actJump(g,+c.slice(-1)-1);return true}
-        if(c==="ArrowUp"||c==="KeyW"){d.selI=(d.selI+4)%5;return true}
-        if(c==="ArrowDown"||c==="KeyS"){d.selI=(d.selI+1)%5;return true}
+        if(/^Digit[1-6]$/.test(c)){actJump(g,+c.slice(-1)-1);return true}
+        if(c==="ArrowUp"||c==="KeyW"){d.selI=(d.selI+5)%6;return true}
+        if(c==="ArrowDown"||c==="KeyS"){d.selI=(d.selI+1)%6;return true}
         if(c==="Enter"||c==="Space"){actJump(g,d.selI);return true}
         return true}
       if(!/^F([2-9]|10)$/.test(c))return false;
@@ -2606,7 +2606,7 @@ const DBG=(()=>{
       return true},
     click(g,p){
       if(!ok(g)||!g.dbg.on)return false;
-      if(g.dbg.sel){const x=W/2-230,y=H/2-160;for(let i=0;i<5;i++)if(inR(rect(x,y+66+i*48,460,40),p)){actJump(g,i);return true}return true}
+      if(g.dbg.sel){const x=W/2-230,y=H/2-160;for(let i=0;i<6;i++)if(inR(rect(x,y+66+i*48,460,40),p)){actJump(g,i);return true}return true}
       if(!g.dbg.pick)return false;
       const c=cellAt(p);
       if(!c){g.dbg.pick=false;return false}
