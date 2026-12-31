@@ -1621,7 +1621,7 @@ class Game{
     else if(m==="over"){if(c==="Enter")this.new_game();else if(c==="Escape")this.exit="menu"}
     else if(m==="win"&&(c==="Enter"||c==="Escape"))this.exit="menu"}
   tap(p){const m=this.mode;
-    if(m==="cine"){this.stage==="forest"?FOREST.skip(this):CINE.skip(this);return}
+    if(m==="cine"){this.stage==="forest"?FOREST.skip(this,null,p):CINE.skip(this);return}
     if(m==="play"||m==="final"||m==="lift")lock();
     else if(m==="spec"){if(!this.spec){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}else this.specI++}
     else if(m==="pause"||m==="over"||m==="win"){for(const[,a,r]of this.btns())if(inR(r,p))this.act(a)}
@@ -2522,13 +2522,13 @@ const DBG=(()=>{
     else if(i===1){g.fin=null;g.touch.fin=false;CH.final.stop();g.lift_begin();g.grab(true);g.notify("DBG: акт 2 — лифт",1.5)}
     else if(i===2){g.touch.lift=false;g.fin_begin();g.notify("DBG: финал — коридор",1.5)}
     else if(i===3){g.bunker_begin();g.grab(true);g.notify("DBG: акт 3 — бункер",1.5)}
-    else{FOREST.begin(g);if(i===5){g.fr.cine=null;FOREST.day2(g);FOREST.toFar(g)}g.grab(true)}}
-  function actMenu(g){const d=g.dbg,items=["ЛАБИРИНТ","ЛИФТ","ФИНАЛ","БУНКЕР","ЛЕС","ЛЕС: ДЕНЬ 2"],x=W/2-230,y=H/2-160;
+    else{FOREST.begin(g);if(i===5){g.fr.cine=null;FOREST.day2(g);FOREST.toFar(g)}if(i===6){g.fr.cine=null;FOREST.road(g,0)}if(i===7){g.fr.cine=null;FOREST.park(g)}g.grab(true)}}
+  function actMenu(g){const d=g.dbg,items=["ЛАБИРИНТ","ЛИФТ","ФИНАЛ","БУНКЕР","ЛЕС","ЛЕС: ДЕНЬ 2","ЛЕС: ГОРА","ЛЕС: ПАРКОВКА"],x=W/2-230,y=H/2-160;
     ctx.fillStyle="rgba(0,0,0,.86)";ctx.fillRect(0,0,W,H);
-    ctx.strokeStyle="#d2d2d2";ctx.lineWidth=2;ctx.strokeRect(x,y,460,416);
+    ctx.strokeStyle="#d2d2d2";ctx.lineWidth=2;ctx.strokeRect(x,y,460,498);
     T("ВЫБОР АКТА",F(26,1),W/2,y+34,"#f0f0f0",1);
     items.forEach((s,i)=>{const on=i===d.selI,off=false;T((i+1)+"  "+s,F(24,1),W/2,y+86+i*48,on?"#ffd23c":off?"#55504d":"#c8c8c8",1)});
-    T("↑↓ — выбор · 1–6 — прыгнуть · Esc — закрыть",F(16),W/2,y+392,"#8a8a8a",1)}
+    T("↑↓ — выбор · 1–8 — прыгнуть · Esc — закрыть",F(16),W/2,y+474,"#8a8a8a",1)}
 
   const HK={key:["КЛЮЧ","#ffd23c"],code:["КОД","#6cff7a"],codeA:["КОД 1/2","#6cff7a"],codeB:["КОД 2/2","#6cff7a"],gear:["ШЕСТЕРНЯ","#46a0ff"],fuel:["ТОПЛИВО","#ff9a3c"],
     panel:["РУБИЛЬНИК","#c35cff"],gate:["ВОРОТА","#ffffff"],lift:["ЛИФТ","#ffffff"]};
@@ -2586,9 +2586,9 @@ const DBG=(()=>{
       if(!d.on)return false;
       if(d.pick&&c==="Escape"){endPick(g,true);return true}
       if(d.sel){if(c==="Escape"||c==="KeyX"){d.sel=false;if(g&&["play","lift","final"].includes(g.mode))lock();return true}
-        if(/^Digit[1-6]$/.test(c)){actJump(g,+c.slice(-1)-1);return true}
-        if(c==="ArrowUp"||c==="KeyW"){d.selI=(d.selI+5)%6;return true}
-        if(c==="ArrowDown"||c==="KeyS"){d.selI=(d.selI+1)%6;return true}
+        if(/^Digit[1-8]$/.test(c)){actJump(g,+c.slice(-1)-1);return true}
+        if(c==="ArrowUp"||c==="KeyW"){d.selI=(d.selI+7)%8;return true}
+        if(c==="ArrowDown"||c==="KeyS"){d.selI=(d.selI+1)%8;return true}
         if(c==="Enter"||c==="Space"){actJump(g,d.selI);return true}
         return true}
       if(!/^F([2-9]|10)$/.test(c))return false;
